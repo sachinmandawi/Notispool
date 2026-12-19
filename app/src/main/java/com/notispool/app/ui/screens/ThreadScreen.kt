@@ -270,7 +270,7 @@ fun ThreadScreen(
             }
 
             // Floating WhatsApp scroll-to-bottom arrow button
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = showScrollDown,
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),
