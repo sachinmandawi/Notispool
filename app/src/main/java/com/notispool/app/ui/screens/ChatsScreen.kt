@@ -1,7 +1,9 @@
 package com.notispool.app.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,10 +23,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +54,9 @@ import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.ThreadSummary
 import com.notispool.app.ui.components.ChatAvatar
 import com.notispool.app.ui.components.CountCircleBadge
+import com.notispool.app.ui.components.SpoolConfirmDialog
+import com.notispool.app.ui.components.SpoolDialog
+import com.notispool.app.ui.components.SpoolDialogActionRow
 import com.notispool.app.ui.components.SpoolEmptyState
 import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
@@ -61,9 +76,17 @@ fun ChatsScreen(
     onChooseApps: () -> Unit,
     onOpenFeed: () -> Unit,
     onOpenLogs: () -> Unit,
-    onOpenThread: (ThreadSummary) -> Unit
+    onOpenThread: (ThreadSummary) -> Unit,
+    onTogglePin: (ThreadSummary) -> Unit,
+    onToggleMute: (ThreadSummary) -> Unit,
+    onExcludeThread: (ThreadSummary) -> Unit,
+    onDeleteThread: (ThreadSummary) -> Unit
 ) {
     val c = SpoolPaletteCurrent
+    var actionTarget by remember { mutableStateOf<ThreadSummary?>(null) }
+    var excludeConfirmTarget by remember { mutableStateOf<ThreadSummary?>(null) }
+    var deleteConfirmTarget by remember { mutableStateOf<ThreadSummary?>(null) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
@@ -134,14 +157,127 @@ fun ChatsScreen(
             }
         } else {
             items(chats, key = { it.threadKey }) { chat ->
-                ChatListRow(chat = chat, onClick = { onOpenThread(chat) })
+                ChatListRow(
+                    chat = chat,
+                    onClick = { onOpenThread(chat) },
+                    onLongClick = { actionTarget = chat }
+                )
             }
         }
     }
+
+    actionTarget?.let { chat ->
+        SpoolDialog(onDismissRequest = { actionTarget = null }) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ChatAvatar(
+                    label = chat.title,
+                    seed = chat.threadKey,
+                    appPackageName = chat.packageName,
+                    appTag = chat.appLabel,
+                    size = 34.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = chat.title,
+                        color = c.text,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(text = chat.appLabel, color = c.muted, fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            SpoolDialogActionRow(
+                icon = Icons.Rounded.PushPin,
+                label = if (chat.isPinned) "Unpin chat" else "Pin chat",
+                tint = c.text,
+                iconTint = if (chat.isPinned) c.accent else c.muted
+            ) {
+                actionTarget = null
+                onTogglePin(chat)
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            SpoolDialogActionRow(
+                icon = if (chat.isMuted) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                label = if (chat.isMuted) "Unmute notifications" else "Mute notifications",
+                tint = c.text,
+                iconTint = c.muted
+            ) {
+                actionTarget = null
+                onToggleMute(chat)
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            SpoolDialogActionRow(
+                icon = Icons.Rounded.PersonOff,
+                label = "Exclude from saving",
+                tint = c.amber,
+                iconTint = c.amber
+            ) {
+                actionTarget = null
+                excludeConfirmTarget = chat
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            SpoolDialogActionRow(
+                icon = Icons.Rounded.DeleteOutline,
+                label = "Delete chat",
+                tint = c.coral,
+                iconTint = c.coral
+            ) {
+                actionTarget = null
+                deleteConfirmTarget = chat
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { actionTarget = null }) {
+                    Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+
+    excludeConfirmTarget?.let { chat ->
+        SpoolConfirmDialog(
+            title = "Exclude contact?",
+            message = "Stop saving new notifications from ${chat.title}? You can restore anytime in Settings.",
+            confirmLabel = "Exclude",
+            confirmColor = c.amber,
+            onConfirm = { onExcludeThread(chat) },
+            onDismiss = { excludeConfirmTarget = null }
+        )
+    }
+
+    deleteConfirmTarget?.let { chat ->
+        SpoolConfirmDialog(
+            title = "Delete chat?",
+            message = "Remove all saved messages from ${chat.title}?",
+            confirmLabel = "Delete",
+            onConfirm = { onDeleteThread(chat) },
+            onDismiss = { deleteConfirmTarget = null }
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatListRow(chat: ThreadSummary, onClick: () -> Unit) {
+private fun ChatListRow(
+    chat: ThreadSummary,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val c = SpoolPaletteCurrent
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -152,10 +288,16 @@ private fun ChatListRow(chat: ThreadSummary, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }
+            .combinedClickable(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
     ) {
         Row(
             modifier = Modifier
@@ -190,12 +332,13 @@ private fun ChatListRow(chat: ThreadSummary, onClick: () -> Unit) {
                     Text(
                         text = formatCompactTime(context, chat.lastPostedAt),
                         color = when {
+                            chat.isMuted -> c.muted
                             hasUnreadDeleted -> c.coral
                             hasUnread -> c.accent
                             else -> c.muted
                         },
                         fontSize = 12.sp,
-                        fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (hasUnread && !chat.isMuted) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -228,14 +371,32 @@ private fun ChatListRow(chat: ThreadSummary, onClick: () -> Unit) {
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (hasUnread) {
-                        Spacer(Modifier.width(8.dp))
-                        CountCircleBadge(
-                            count = chat.unreadCount,
-                            backgroundColor = if (hasUnreadDeleted) c.coral else c.accent,
-                            contentColor = if (hasUnreadDeleted) Color.White else c.onAccent,
-                            size = 22.dp
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (chat.isMuted) {
+                            Icon(Icons.Rounded.VolumeOff, contentDescription = "Muted", tint = c.dim, modifier = Modifier.size(14.dp))
+                        }
+                        if (chat.isPinned) {
+                            Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = c.muted, modifier = Modifier.size(13.dp))
+                        }
+                        if (hasUnread) {
+                            CountCircleBadge(
+                                count = chat.unreadCount,
+                                backgroundColor = when {
+                                    hasUnreadDeleted -> c.coral
+                                    chat.isMuted -> c.surface2
+                                    else -> c.accent
+                                },
+                                contentColor = when {
+                                    hasUnreadDeleted -> Color.White
+                                    chat.isMuted -> c.muted
+                                    else -> c.onAccent
+                                },
+                                size = 22.dp
+                            )
+                        }
                     }
                 }
             }

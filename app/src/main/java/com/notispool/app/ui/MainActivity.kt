@@ -159,6 +159,8 @@ class MainActivity : FragmentActivity() {
                 val mutedFeed by viewModel.mutedTodayFeed.collectAsStateWithLifecycle()
                 val matchedFeed by viewModel.matchedFeed.collectAsStateWithLifecycle()
                 val watchKeywords by viewModel.watchKeywords.collectAsStateWithLifecycle()
+                val excludedContacts by viewModel.excludedContacts.collectAsStateWithLifecycle()
+                val openThreadRule by viewModel.openThreadRule.collectAsStateWithLifecycle()
                 val listenerConnected by NotiListenerService.isConnected.collectAsStateWithLifecycle()
                 val logEntries by SpoolLogger.entries.collectAsStateWithLifecycle()
 
@@ -359,7 +361,42 @@ class MainActivity : FragmentActivity() {
                                         onChooseApps = { viewModel.selectTab(VaultTab.APPS) },
                                         onOpenFeed = { viewModel.selectTab(VaultTab.FEED) },
                                         onOpenLogs = viewModel::openLogs,
-                                        onOpenThread = viewModel::openThread
+                                        onOpenThread = viewModel::openThread,
+                                        onTogglePin = { chat ->
+                                            viewModel.setThreadPinned(
+                                                chat.threadKey,
+                                                chat.packageName,
+                                                chat.appLabel,
+                                                chat.title,
+                                                !chat.isPinned
+                                            )
+                                        },
+                                        onToggleMute = { chat ->
+                                            viewModel.setThreadMuted(
+                                                chat.threadKey,
+                                                chat.packageName,
+                                                chat.appLabel,
+                                                chat.title,
+                                                !chat.isMuted
+                                            )
+                                        },
+                                        onExcludeThread = { chat ->
+                                            viewModel.setThreadExcluded(
+                                                chat.threadKey,
+                                                chat.packageName,
+                                                chat.appLabel,
+                                                chat.title,
+                                                true
+                                            )
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "${chat.title} excluded from future saves",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        onDeleteThread = { chat ->
+                                            viewModel.deleteThread(chat.threadKey)
+                                        }
                                     )
 
                                     VaultTab.FEED -> FeedScreen(
@@ -437,11 +474,31 @@ class MainActivity : FragmentActivity() {
                             exit = slideOutHorizontally(tween(190)) { it / 3 } + fadeOut(tween(150))
                         ) {
                             cachedThread?.let { t ->
+                                val pinned = openThreadRule?.pinned ?: false
+                                val muted = openThreadRule?.muted ?: false
+                                val excluded = openThreadRule?.excluded ?: false
                                 ThreadScreen(
                                     thread = t,
                                     messages = threadMessages,
+                                    isPinned = pinned,
+                                    isMuted = muted,
+                                    isExcluded = excluded,
                                     onBack = viewModel::closeThread,
                                     onCopyMessage = { copyText("Message", it, "Copied") },
+                                    onTogglePin = {
+                                        viewModel.setThreadPinned(t.threadKey, t.packageName, t.appLabel, t.title, !pinned)
+                                    },
+                                    onToggleMute = {
+                                        viewModel.setThreadMuted(t.threadKey, t.packageName, t.appLabel, t.title, !muted)
+                                    },
+                                    onToggleExclude = {
+                                        viewModel.setThreadExcluded(t.threadKey, t.packageName, t.appLabel, t.title, !excluded)
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (!excluded) "${t.title} excluded" else "${t.title} restored",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
                                     onDeleteMessage = viewModel::deleteNotification,
                                     onDeleteThread = { viewModel.deleteThread(t.threadKey) }
                                 )
@@ -459,6 +516,7 @@ class MainActivity : FragmentActivity() {
                                 listenerConnected = listenerConnected,
                                 notifPermGranted = notifPermGranted,
                                 totalSaved = totalCount,
+                                excludedContacts = excludedContacts,
                                 settings = settings,
                                 onBack = viewModel::closeSettings,
                                 onSetThemeMode = viewModel::setThemeMode,
@@ -516,6 +574,16 @@ class MainActivity : FragmentActivity() {
                                 },
                                 onImportFromClipboard = {
                                     importFromClipboard()
+                                },
+                                onUnexcludeContact = { rule ->
+                                    viewModel.setThreadExcluded(
+                                        rule.threadKey,
+                                        rule.packageName,
+                                        rule.appLabel,
+                                        rule.title,
+                                        false
+                                    )
+                                    Toast.makeText(this@MainActivity, "${rule.title} restored", Toast.LENGTH_SHORT).show()
                                 },
                                 onClearHistory = {
                                     viewModel.clearAllHistory()

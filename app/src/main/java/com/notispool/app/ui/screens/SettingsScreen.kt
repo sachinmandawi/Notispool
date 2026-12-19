@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
@@ -51,9 +54,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.BuildConfig
+import com.notispool.app.data.db.ThreadRuleEntity
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.ui.components.ChoicePickerDialog
@@ -74,6 +79,7 @@ fun SettingsScreen(
     listenerConnected: Boolean,
     notifPermGranted: Boolean,
     totalSaved: Int,
+    excludedContacts: List<ThreadRuleEntity>,
     settings: VaultSettings,
     onBack: () -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
@@ -89,6 +95,7 @@ fun SettingsScreen(
     onSaveJsonFile: () -> Unit,
     onImportFromFile: () -> Unit,
     onImportFromClipboard: () -> Unit,
+    onUnexcludeContact: (ThreadRuleEntity) -> Unit,
     onClearHistory: () -> Unit,
     onOpenAutostart: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -101,6 +108,7 @@ fun SettingsScreen(
     var showOemSheet by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showExcludedDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
     val (statusText, statusColor) = when {
@@ -215,6 +223,13 @@ fun SettingsScreen(
             }
             item {
                 SettingRowItem(Icons.Rounded.FileDownload, "Import vault", "Restore from JSON or TXT backup") { showImportDialog = true }
+            }
+            item {
+                SettingRowItem(
+                    Icons.Rounded.PersonOff,
+                    "Excluded contacts",
+                    if (excludedContacts.isEmpty()) "None excluded" else "${excludedContacts.size} blocked from saving"
+                ) { showExcludedDialog = true }
             }
             item {
                 SettingRowItem(Icons.Rounded.DeleteOutline, "Clear history", "Delete all saved alerts") { showClearDialog = true }
@@ -380,6 +395,76 @@ fun SettingsScreen(
             ) {
                 TextButton(onClick = { showImportDialog = false }) {
                     Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+
+    if (showExcludedDialog) {
+        SpoolDialog(onDismissRequest = { showExcludedDialog = false }) {
+            Text(
+                text = "Excluded contacts",
+                color = c.text,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            if (excludedContacts.isEmpty()) {
+                Text(
+                    text = "No excluded contacts. Long-press any chat to exclude it.",
+                    color = c.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                    items(excludedContacts, key = { it.threadKey }) { rule ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = rule.title,
+                                    color = c.text,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(text = rule.appLabel, color = c.muted, fontSize = 11.5.sp)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Restore",
+                                color = c.accent,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(c.pillActive)
+                                    .clickable { onUnexcludeContact(rule) }
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            )
+                        }
+                        HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+                    }
+                }
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { showExcludedDialog = false }) {
+                    Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

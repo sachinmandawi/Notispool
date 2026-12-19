@@ -3,6 +3,7 @@ package com.notispool.app.service
 import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
+import android.app.Person
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -18,10 +19,14 @@ import androidx.core.content.ContextCompat
 import com.notispool.app.NotispoolApp
 import com.notispool.app.R
 import com.notispool.app.data.db.NotificationEntity
+import com.notispool.app.data.db.ThreadRuleEntity
 import com.notispool.app.data.repo.VaultRepository
+import com.notispool.app.domain.BatchExtractor
 import com.notispool.app.domain.CategoryClassifier
 import com.notispool.app.domain.DedupHasher
 import com.notispool.app.domain.DeleteDetector
+import com.notispool.app.domain.ExtractedNotificationItem
+import com.notispool.app.domain.RawMessagingItem
 import com.notispool.app.ui.MainActivity
 import com.notispool.app.util.SpoolLogger
 import com.notispool.app.widget.NotispoolWidgetProvider
@@ -37,6 +42,19 @@ import kotlinx.coroutines.launch
 class NotiListenerService : NotificationListenerService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val seenDeleteMarkers = object : LinkedHashSet<String>() {
+        override fun add(element: String): Boolean {
+            val added = super.add(element)
+            if (size > 256) {
+                val it = iterator()
+                if (it.hasNext()) {
+                    it.next()
+                    it.remove()
+                }
+            }
+            return added
+        }
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -76,80 +94,106 @@ class NotiListenerService : NotificationListenerService() {
             }
             if (sbn.isOngoing) return
 
-            val extracted = extractContent(extras)
-            if (extracted == null || extracted.text.isBlank()) {
-                return
-            }
-            if (DeleteDetector.isRedactedSensitive(extracted.text)) {
-                SpoolLogger.w("Posted", "SKIP [redacted_otp] $pkg")
+            val basePostTime = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
+            val extractedItems = extractContentBatch(extras, basePostTime)
+            if (extractedItems.isEmpty()) {
                 return
             }
 
             val appLabel = repo.resolveAppLabel(pkg)
-            val postTime = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
-            val threadTitle = extracted.title.ifBlank { appLabel }
-            val threadKey = "$pkg|$threadTitle"
             val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-            val isChat = pkg in VaultRepository.CHAT_PACKAGES ||
+            val isChatNotification = pkg in VaultRepository.CHAT_PACKAGES ||
                 notification.category == Notification.CATEGORY_MESSAGE ||
                 template.contains("MessagingStyle", ignoreCase = true) ||
-                extracted.fromMessagingStyle
-            val category = CategoryClassifier.classify(pkg, extracted.text, isChat)
+                extractedItems.any { it.fromMessagingStyle }
 
             scope.launch {
                 try {
-                    val rule = repo.getOrCreateRule(pkg, appLabel, postTime)
+                    val rule = repo.getOrCreateRule(pkg, appLabel, basePostTime)
                     if (!rule.saveEnabled) {
                         SpoolLogger.i("Rule", "SKIP [disabled] $appLabel")
                         return@launch
                     }
 
-                    if (DeleteDetector.isDeletedMarker(extracted.text)) {
-                        repo.markLastDeleted(threadKey)
-                        SpoolLogger.w("Deleted", "FLAGGED $appLabel | $threadTitle")
-                        syncBadgeAndWidget(repo)
-                        return@launch
-                    }
-
                     val keywords = repo.getWatchKeywordsSync()
-                    val matchedKeyword = CategoryClassifier.matchKeyword(threadTitle, extracted.text, keywords)
-                    val isMatched = matchedKeyword != null
+                    val threadRuleCache = HashMap<String, ThreadRuleEntity?>()
+                    var anySavedOrFlagged = false
 
-                    val dedupHash = DedupHasher.hash(threadKey, extracted.text, postTime)
-                    val rowId = repo.insertNotification(
-                        NotificationEntity(
-                            packageName = pkg,
-                            appLabel = appLabel,
+                    for (entry in extractedItems) {
+                        if (entry.text.isBlank()) continue
+                        if (DeleteDetector.isRedactedSensitive(entry.text)) {
+                            SpoolLogger.w("Posted", "SKIP [redacted_otp] $pkg")
+                            continue
+                        }
+
+                        val threadTitle = entry.title.ifBlank { appLabel }
+                        val threadKey = "$pkg|$threadTitle"
+                        val threadRule = threadRuleCache.getOrPut(threadKey) {
+                            repo.getThreadRule(threadKey)
+                        }
+                        if (threadRule?.excluded == true) {
+                            SpoolLogger.i("Rule", "SKIP [excluded_contact] $appLabel | $threadTitle")
+                            continue
+                        }
+
+                        if (DeleteDetector.isDeletedMarker(entry.text)) {
+                            val delKey = "$threadKey|${entry.text.trim()}|${entry.postedAt / 10_000L}|${entry.occurrenceIndex}"
+                            val isNewDelete = synchronized(seenDeleteMarkers) { seenDeleteMarkers.add(delKey) }
+                            if (isNewDelete) {
+                                repo.markLastDeleted(threadKey)
+                                SpoolLogger.w("Deleted", "FLAGGED $appLabel | $threadTitle")
+                                anySavedOrFlagged = true
+                            }
+                            continue
+                        }
+
+                        val category = CategoryClassifier.classify(pkg, entry.text, isChatNotification)
+                        val matchedKeyword = CategoryClassifier.matchKeyword(threadTitle, entry.text, keywords)
+                        val isMatched = matchedKeyword != null
+
+                        val dedupHash = DedupHasher.hash(
                             threadKey = threadKey,
-                            title = threadTitle,
-                            text = extracted.text,
-                            postedAt = postTime,
-                            dedupHash = dedupHash,
-                            isChat = isChat,
-                            isDigestMuted = rule.digestMuted,
-                            isMatched = isMatched,
-                            category = category
+                            text = entry.text,
+                            postTimeMs = entry.postedAt,
+                            occurrenceIndex = entry.occurrenceIndex
                         )
-                    )
+                        val rowId = repo.insertNotification(
+                            NotificationEntity(
+                                packageName = pkg,
+                                appLabel = appLabel,
+                                threadKey = threadKey,
+                                title = threadTitle,
+                                text = entry.text,
+                                postedAt = entry.postedAt,
+                                dedupHash = dedupHash,
+                                isChat = isChatNotification,
+                                isDigestMuted = rule.digestMuted,
+                                isMatched = isMatched,
+                                category = category
+                            )
+                        )
 
-                    if (rowId == -1L) {
-                        return@launch
-                    }
+                        if (rowId == -1L) {
+                            continue
+                        }
 
-                    val snippet = extracted.text.take(40)
-                    SpoolLogger.s("DB", "SAVED #$rowId [$category${if (isMatched) " MATCH=$matchedKeyword" else ""}] $appLabel | $threadTitle: $snippet")
+                        anySavedOrFlagged = true
+                        val snippet = entry.text.take(40)
+                        SpoolLogger.s("DB", "SAVED #$rowId [$category${if (isMatched) " MATCH=$matchedKeyword" else ""}] $appLabel | $threadTitle: $snippet")
 
-                    if (isMatched && repo.settings.value.watchAlertsEnabled) {
-                        postWatchAlert(matchedKeyword!!, appLabel, threadTitle, extracted.text, rowId.toInt())
-                    }
-
-                    if (rule.dismissFromShade || rule.digestMuted) {
-                        if (rule.dismissFromShade) {
-                            runCatching { cancelNotification(sbn.key) }
+                        val isContactMuted = threadRule?.muted == true
+                        if (isMatched && !isContactMuted && repo.settings.value.watchAlertsEnabled) {
+                            postWatchAlert(matchedKeyword!!, appLabel, threadTitle, entry.text, rowId.toInt())
                         }
                     }
 
-                    syncBadgeAndWidget(repo)
+                    if (rule.dismissFromShade) {
+                        runCatching { cancelNotification(sbn.key) }
+                    }
+
+                    if (anySavedOrFlagged) {
+                        syncBadgeAndWidget(repo)
+                    }
                 } catch (t: Throwable) {
                     SpoolLogger.e("DB", "Save failed for $pkg", t)
                 }
@@ -210,14 +254,8 @@ class NotiListenerService : NotificationListenerService() {
         super.onDestroy()
     }
 
-    private data class ExtractedMessage(
-        val title: String,
-        val text: String,
-        val fromMessagingStyle: Boolean = false
-    )
-
     @Suppress("DEPRECATION")
-    private fun extractContent(extras: Bundle): ExtractedMessage? {
+    private fun extractContentBatch(extras: Bundle, fallbackPostTimeMs: Long): List<ExtractedNotificationItem> {
         val convTitle = runCatching {
             extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
         }.getOrNull()
@@ -230,19 +268,35 @@ class NotiListenerService : NotificationListenerService() {
         }.getOrNull()
 
         if (!msgArray.isNullOrEmpty()) {
-            val lastBundle = msgArray.lastOrNull() as? Bundle
-            val msgText = lastBundle?.getCharSequence("text")?.toString()?.trim().orEmpty()
-            val sender = lastBundle?.getCharSequence("sender")?.toString()?.trim().orEmpty()
-            if (msgText.isNotEmpty()) {
-                val finalTitle = convTitle?.takeIf { it.isNotEmpty() }
-                    ?: sender.ifEmpty { baseTitle }
-                val finalBody = if (!convTitle.isNullOrEmpty() && sender.isNotEmpty() && sender != convTitle) {
-                    "$sender: $msgText"
-                } else {
-                    msgText
-                }
-                return ExtractedMessage(finalTitle, finalBody, fromMessagingStyle = true)
+            val rawItems = msgArray.mapNotNull { entry ->
+                val bundle = entry as? Bundle ?: return@mapNotNull null
+                val msgText = bundle.getCharSequence("text")?.toString()?.trim().orEmpty()
+                if (msgText.isEmpty()) return@mapNotNull null
+
+                val senderName = bundle.getCharSequence("sender")?.toString()?.trim().orEmpty()
+                    .ifEmpty {
+                        val person = when {
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                                runCatching { bundle.getParcelable("sender_person", Person::class.java) }.getOrNull()
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ->
+                                runCatching {
+                                    @Suppress("DEPRECATION")
+                                    bundle.getParcelable("sender_person") as? Person
+                                }.getOrNull()
+                            else -> null
+                        }
+                        person?.name?.toString()?.trim().orEmpty()
+                    }
+                val msgTime = bundle.getLong("time", 0L)
+                RawMessagingItem(sender = senderName, text = msgText, timestampMs = msgTime)
             }
+            val extracted = BatchExtractor.extractFromMessagingItems(
+                conversationTitle = convTitle,
+                baseTitle = baseTitle,
+                fallbackPostTimeMs = fallbackPostTimeMs,
+                items = rawItems
+            )
+            if (extracted.isNotEmpty()) return extracted
         }
 
         val bigText = runCatching {
@@ -265,9 +319,17 @@ class NotiListenerService : NotificationListenerService() {
             .firstOrNull { it.isNotEmpty() }
             .orEmpty()
 
-        if (body.isEmpty()) return null
+        if (body.isEmpty()) return emptyList()
         val title = convTitle?.takeIf { it.isNotEmpty() } ?: baseTitle
-        return ExtractedMessage(title, body, fromMessagingStyle = false)
+        return listOf(
+            ExtractedNotificationItem(
+                title = title,
+                text = body,
+                postedAt = fallbackPostTimeMs,
+                occurrenceIndex = 0,
+                fromMessagingStyle = false
+            )
+        )
     }
 
     companion object {

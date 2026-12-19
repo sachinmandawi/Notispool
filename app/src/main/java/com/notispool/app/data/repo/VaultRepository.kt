@@ -7,6 +7,7 @@ import com.notispool.app.data.db.AppRuleCount
 import com.notispool.app.data.db.AppRuleEntity
 import com.notispool.app.data.db.NotificationDao
 import com.notispool.app.data.db.NotificationEntity
+import com.notispool.app.data.db.ThreadRuleEntity
 import com.notispool.app.data.db.ThreadSummary
 import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.ThemeMode
@@ -59,6 +60,8 @@ class VaultRepository(
     fun observeUnreadFeedCount(): Flow<Int> = dao.observeUnreadFeedCount()
     fun observeUnreadMutedTodayCount(): Flow<Int> = dao.observeUnreadMutedTodayCount(startOfTodayMs())
     fun observeAppRules(): Flow<List<AppRuleCount>> = dao.observeAppRules(startOfTodayMs())
+    fun observeThreadRule(threadKey: String): Flow<ThreadRuleEntity?> = dao.observeThreadRule(threadKey)
+    fun observeExcludedContacts(): Flow<List<ThreadRuleEntity>> = dao.observeExcludedThreadRules()
     fun observeWatchKeywords(): Flow<List<WatchKeywordEntity>> = dao.observeWatchKeywords()
     fun observeTimestampsLastWeek(): Flow<List<Long>> = dao.observeTimestampsSince(startOfSevenDaysAgoMs())
 
@@ -142,6 +145,54 @@ class VaultRepository(
     suspend fun deleteNotification(id: Long) = dao.deleteById(id)
     suspend fun clearAll() = dao.clearAll()
     suspend fun getAllForExport(): List<NotificationEntity> = dao.getAllForExport()
+
+    suspend fun getThreadRule(threadKey: String): ThreadRuleEntity? = dao.getThreadRule(threadKey)
+
+    suspend fun setThreadPinned(
+        threadKey: String,
+        packageName: String,
+        appLabel: String,
+        title: String,
+        pinned: Boolean
+    ) = updateThreadRule(threadKey, packageName, appLabel, title) { it.copy(pinned = pinned) }
+
+    suspend fun setThreadMuted(
+        threadKey: String,
+        packageName: String,
+        appLabel: String,
+        title: String,
+        muted: Boolean
+    ) = updateThreadRule(threadKey, packageName, appLabel, title) { it.copy(muted = muted) }
+
+    suspend fun setThreadExcluded(
+        threadKey: String,
+        packageName: String,
+        appLabel: String,
+        title: String,
+        excluded: Boolean
+    ) = updateThreadRule(threadKey, packageName, appLabel, title) { it.copy(excluded = excluded) }
+
+    private suspend fun updateThreadRule(
+        threadKey: String,
+        packageName: String,
+        appLabel: String,
+        title: String,
+        transform: (ThreadRuleEntity) -> ThreadRuleEntity
+    ) {
+        val current = dao.getThreadRule(threadKey) ?: ThreadRuleEntity(
+            threadKey = threadKey,
+            packageName = packageName,
+            appLabel = appLabel,
+            title = title
+        )
+        val updated = transform(
+            current.copy(packageName = packageName, appLabel = appLabel, title = title)
+        ).copy(updatedAt = System.currentTimeMillis())
+        dao.upsertThreadRule(updated)
+    }
+
+    suspend fun setDigestMutedForApp(packageName: String, muted: Boolean) =
+        dao.setDigestMuted(packageName, muted)
 
     suspend fun setAppSaveEnabled(packageName: String, appLabel: String, enabled: Boolean) {
         ensureRuleExists(packageName, appLabel)

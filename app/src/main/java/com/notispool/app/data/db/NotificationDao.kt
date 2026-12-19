@@ -17,7 +17,9 @@ data class ThreadSummary(
     val deletedCount: Int,
     val unreadCount: Int,
     val unreadDeletedCount: Int,
-    val category: String
+    val category: String,
+    val isPinned: Boolean,
+    val isMuted: Boolean
 )
 
 data class AppRuleCount(
@@ -103,7 +105,9 @@ interface NotificationDao {
             (SELECT COUNT(*) FROM notifications d WHERE d.threadKey = n.threadKey AND d.isDeleted = 1) AS deletedCount,
             (SELECT COUNT(*) FROM notifications u WHERE u.threadKey = n.threadKey AND u.isRead = 0) AS unreadCount,
             (SELECT COUNT(*) FROM notifications ud WHERE ud.threadKey = n.threadKey AND ud.isRead = 0 AND ud.isDeleted = 1) AS unreadDeletedCount,
-            n.category AS category
+            n.category AS category,
+            COALESCE(tr.pinned, 0) AS isPinned,
+            COALESCE(tr.muted, 0) AS isMuted
         FROM notifications n
         INNER JOIN (
             SELECT threadKey, MAX(id) AS maxId
@@ -111,7 +115,8 @@ interface NotificationDao {
             WHERE isChat = 1
             GROUP BY threadKey
         ) latest ON n.id = latest.maxId
-        ORDER BY n.postedAt DESC
+        LEFT JOIN thread_rules tr ON n.threadKey = tr.threadKey
+        ORDER BY COALESCE(tr.pinned, 0) DESC, n.postedAt DESC
     """)
     fun observeChatThreads(): Flow<List<ThreadSummary>>
 
@@ -139,16 +144,28 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM notifications WHERE isDigestMuted = 1 AND postedAt >= :startOfDayMs")
     suspend fun getMutedCountSince(startOfDayMs: Long): Int
 
-    @Query("SELECT COUNT(*) FROM notifications WHERE isChat = 1 AND isRead = 0")
+    @Query("""
+        SELECT COUNT(*) FROM notifications n
+        LEFT JOIN thread_rules tr ON n.threadKey = tr.threadKey
+        WHERE n.isChat = 1 AND n.isRead = 0 AND COALESCE(tr.muted, 0) = 0
+    """)
     fun observeUnreadChatCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM notifications WHERE isChat = 0 AND isRead = 0")
+    @Query("""
+        SELECT COUNT(*) FROM notifications n
+        LEFT JOIN thread_rules tr ON n.threadKey = tr.threadKey
+        WHERE n.isChat = 0 AND n.isRead = 0 AND COALESCE(tr.muted, 0) = 0
+    """)
     fun observeUnreadFeedCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM notifications WHERE isDigestMuted = 1 AND postedAt >= :startOfDayMs AND isRead = 0")
     fun observeUnreadMutedTodayCount(startOfDayMs: Long): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM notifications WHERE isRead = 0")
+    @Query("""
+        SELECT COUNT(*) FROM notifications n
+        LEFT JOIN thread_rules tr ON n.threadKey = tr.threadKey
+        WHERE n.isRead = 0 AND COALESCE(tr.muted, 0) = 0
+    """)
     suspend fun getUnreadCountSync(): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -198,4 +215,16 @@ interface NotificationDao {
 
     @Query("DELETE FROM watch_keywords WHERE keyword = :keyword")
     suspend fun deleteWatchKeyword(keyword: String)
+
+    @Query("SELECT * FROM thread_rules WHERE threadKey = :threadKey LIMIT 1")
+    suspend fun getThreadRule(threadKey: String): ThreadRuleEntity?
+
+    @Query("SELECT * FROM thread_rules WHERE threadKey = :threadKey LIMIT 1")
+    fun observeThreadRule(threadKey: String): Flow<ThreadRuleEntity?>
+
+    @Query("SELECT * FROM thread_rules WHERE excluded = 1 ORDER BY updatedAt DESC")
+    fun observeExcludedThreadRules(): Flow<List<ThreadRuleEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertThreadRule(rule: ThreadRuleEntity)
 }

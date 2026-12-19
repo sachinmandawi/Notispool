@@ -11,9 +11,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         NotificationEntity::class,
         AppRuleEntity::class,
-        WatchKeywordEntity::class
+        WatchKeywordEntity::class,
+        ThreadRuleEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class VaultDatabase : RoomDatabase() {
@@ -47,6 +48,24 @@ abstract class VaultDatabase : RoomDatabase() {
             }
         }
 
+        // Per-contact pin, mute, and exclude rules.
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS thread_rules (" +
+                        "threadKey TEXT NOT NULL PRIMARY KEY, " +
+                        "packageName TEXT NOT NULL, " +
+                        "appLabel TEXT NOT NULL, " +
+                        "title TEXT NOT NULL, " +
+                        "pinned INTEGER NOT NULL DEFAULT 0, " +
+                        "muted INTEGER NOT NULL DEFAULT 0, " +
+                        "excluded INTEGER NOT NULL DEFAULT 0, " +
+                        "updatedAt INTEGER NOT NULL DEFAULT 0" +
+                        ")"
+                )
+            }
+        }
+
         @Volatile
         private var instance: VaultDatabase? = null
 
@@ -57,7 +76,7 @@ abstract class VaultDatabase : RoomDatabase() {
                     VaultDatabase::class.java,
                     "notispool_vault.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

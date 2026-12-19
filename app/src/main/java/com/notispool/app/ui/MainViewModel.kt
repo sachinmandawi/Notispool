@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.notispool.app.NotispoolApp
 import com.notispool.app.data.db.AppRuleCount
 import com.notispool.app.data.db.NotificationEntity
+import com.notispool.app.data.db.ThreadRuleEntity
 import com.notispool.app.data.db.ThreadSummary
 import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.ThemeMode
@@ -184,6 +185,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val watchKeywords: StateFlow<List<WatchKeywordEntity>> = repo.observeWatchKeywords()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val excludedContacts: StateFlow<List<ThreadRuleEntity>> = repo.observeExcludedContacts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val weeklyBars: StateFlow<List<DayBarStat>> = repo.observeTimestampsLastWeek()
         .map { timestamps -> buildWeeklyBars(timestamps) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), buildWeeklyBars(emptyList()))
@@ -264,6 +268,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (thread == null) flowOf(emptyList()) else repo.observeThread(thread.threadKey)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val openThreadRule: StateFlow<ThreadRuleEntity?> = _openThread
+        .flatMapLatest { thread ->
+            if (thread == null) flowOf(null) else repo.observeThreadRule(thread.threadKey)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun selectTab(newTab: VaultTab) {
         _tab.value = newTab
@@ -374,6 +385,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repo.deleteThread(threadKey)
             _openThread.value = null
             syncSurfaces()
+        }
+    }
+
+    fun setThreadPinned(threadKey: String, packageName: String, appLabel: String, title: String, pinned: Boolean) {
+        viewModelScope.launch {
+            repo.setThreadPinned(threadKey, packageName, appLabel, title, pinned)
+        }
+    }
+
+    fun setThreadMuted(threadKey: String, packageName: String, appLabel: String, title: String, muted: Boolean) {
+        viewModelScope.launch {
+            repo.setThreadMuted(threadKey, packageName, appLabel, title, muted)
+            syncSurfaces()
+        }
+    }
+
+    fun setThreadExcluded(threadKey: String, packageName: String, appLabel: String, title: String, excluded: Boolean) {
+        viewModelScope.launch {
+            repo.setThreadExcluded(threadKey, packageName, appLabel, title, excluded)
         }
     }
 

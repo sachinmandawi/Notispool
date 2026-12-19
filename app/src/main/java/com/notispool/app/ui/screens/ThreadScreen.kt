@@ -36,6 +36,11 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -91,8 +96,14 @@ private sealed class ThreadRow {
 fun ThreadScreen(
     thread: OpenThread,
     messages: List<NotificationEntity>,
+    isPinned: Boolean,
+    isMuted: Boolean,
+    isExcluded: Boolean,
     onBack: () -> Unit,
     onCopyMessage: (String) -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleExclude: () -> Unit,
     onDeleteMessage: (Long) -> Unit,
     onDeleteThread: () -> Unit
 ) {
@@ -102,6 +113,8 @@ fun ThreadScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
+    var showTopMenu by remember { mutableStateOf(false) }
+    var showConfirmExclude by remember { mutableStateOf(false) }
     var showConfirmDelete by remember { mutableStateOf(false) }
     var menuMsgId by remember { mutableStateOf<Long?>(null) }
 
@@ -170,14 +183,98 @@ fun ThreadScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val statusTags = buildList {
+                    add("${thread.appLabel} • ${messages.size} saved")
+                    if (isPinned) add("Pinned")
+                    if (isMuted) add("Muted")
+                    if (isExcluded) add("Excluded")
+                }.joinToString(" • ")
                 Text(
-                    text = "${thread.appLabel} • ${messages.size} saved",
-                    color = c.muted,
-                    fontSize = 12.sp
+                    text = statusTags,
+                    color = if (isExcluded) c.amber else c.muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = { showConfirmDelete = true }) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete chat", tint = c.text)
+            Box {
+                IconButton(onClick = { showTopMenu = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Chat options", tint = c.text)
+                }
+                DropdownMenu(
+                    expanded = showTopMenu,
+                    onDismissRequest = { showTopMenu = false },
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = c.surface2,
+                    modifier = Modifier.widthIn(min = 175.dp)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (isPinned) "Unpin chat" else "Pin chat", color = c.text, fontSize = 14.sp) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.PushPin,
+                                contentDescription = null,
+                                tint = if (isPinned) c.accent else c.muted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showTopMenu = false
+                            onTogglePin()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isMuted) "Unmute alerts" else "Mute alerts", color = c.text, fontSize = 14.sp) },
+                        leadingIcon = {
+                            Icon(
+                                if (isMuted) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                                contentDescription = null,
+                                tint = c.muted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showTopMenu = false
+                            onToggleMute()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isExcluded) "Include contact" else "Exclude contact",
+                                color = if (isExcluded) c.accent else c.amber,
+                                fontSize = 14.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.PersonOff,
+                                contentDescription = null,
+                                tint = if (isExcluded) c.accent else c.amber,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showTopMenu = false
+                            if (isExcluded) onToggleExclude() else showConfirmExclude = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete chat", color = c.coral, fontSize = 14.sp) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = c.coral,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showTopMenu = false
+                            showConfirmDelete = true
+                        }
+                    )
+                }
             }
         }
         HorizontalDivider(color = c.lineSoft, thickness = 1.dp)
@@ -335,6 +432,17 @@ fun ThreadScreen(
                 }
             }
         }
+    }
+
+    if (showConfirmExclude) {
+        SpoolConfirmDialog(
+            title = "Exclude contact?",
+            message = "Stop saving new notifications from ${thread.title}? You can restore anytime in Settings.",
+            confirmLabel = "Exclude",
+            confirmColor = c.amber,
+            onConfirm = onToggleExclude,
+            onDismiss = { showConfirmExclude = false }
+        )
     }
 
     if (showConfirmDelete) {
