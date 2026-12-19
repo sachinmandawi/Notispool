@@ -157,7 +157,6 @@ class MainActivity : FragmentActivity() {
                 val weeklyBars by viewModel.weeklyBars.collectAsStateWithLifecycle()
                 val categoryStats by viewModel.categoryStatsToday.collectAsStateWithLifecycle()
                 val mutedFeed by viewModel.mutedTodayFeed.collectAsStateWithLifecycle()
-                val matchedFeed by viewModel.matchedFeed.collectAsStateWithLifecycle()
                 val watchKeywords by viewModel.watchKeywords.collectAsStateWithLifecycle()
                 val ignoredWords by viewModel.ignoredWords.collectAsStateWithLifecycle()
                 val excludedContacts by viewModel.excludedContacts.collectAsStateWithLifecycle()
@@ -435,10 +434,7 @@ class MainActivity : FragmentActivity() {
                                         topApps = topApps,
                                         categoryStats = categoryStats,
                                         mutedFeed = mutedFeed,
-                                        matchedFeed = matchedFeed,
                                         enabledApps = remember(allManagedApps) { allManagedApps.filter { it.saveEnabled } },
-                                        keywords = watchKeywords,
-                                        ignoredWords = ignoredWords,
                                         settings = settings,
                                         onSetDigestTime = { h, m ->
                                             viewModel.setDigestTime(h, m)
@@ -448,13 +444,6 @@ class MainActivity : FragmentActivity() {
                                             viewModel.toggleAppDigestMuted(pkg, label, muted)
                                             if (muted) requestPostNotifIfNeeded(true)
                                         },
-                                        onAddKeyword = { kw ->
-                                            viewModel.addWatchKeyword(kw)
-                                            requestPostNotifIfNeeded(true)
-                                        },
-                                        onRemoveKeyword = viewModel::removeWatchKeyword,
-                                        onAddIgnoredWords = viewModel::addIgnoredWords,
-                                        onRemoveIgnoredWord = viewModel::removeIgnoredWord,
                                         onOpenAppsTab = { viewModel.selectTab(VaultTab.APPS) },
                                         onCopyText = { copyText("Notification", it, "Copied") },
                                         onMarkMutedRead = viewModel::markMutedTodayRead
@@ -521,6 +510,7 @@ class MainActivity : FragmentActivity() {
                                 notifPermGranted = notifPermGranted,
                                 totalSaved = totalCount,
                                 excludedContacts = excludedContacts,
+                                watchKeywords = watchKeywords,
                                 ignoredWords = ignoredWords,
                                 settings = settings,
                                 onBack = viewModel::closeSettings,
@@ -590,6 +580,11 @@ class MainActivity : FragmentActivity() {
                                     )
                                     Toast.makeText(this@MainActivity, "${rule.title} restored", Toast.LENGTH_SHORT).show()
                                 },
+                                onAddWatchKeyword = { kw ->
+                                    viewModel.addWatchKeyword(kw)
+                                    requestPostNotifIfNeeded(true)
+                                },
+                                onRemoveWatchKeyword = viewModel::removeWatchKeyword,
                                 onAddIgnoredWords = viewModel::addIgnoredWords,
                                 onRemoveIgnoredWord = viewModel::removeIgnoredWord,
                                 onClearHistory = {

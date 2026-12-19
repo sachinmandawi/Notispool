@@ -203,10 +203,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val matchedFeed: StateFlow<List<NotificationEntity>> = repo.observeFeed()
-        .map { list -> list.filter { it.isMatched }.take(40) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val categoryStatsToday: StateFlow<List<CategoryStat>> = repo.observeFeed()
         .map { list ->
             val start = repo.startOfTodayMs()

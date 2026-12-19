@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.notispool.app.BuildConfig
 import com.notispool.app.data.db.IgnoredWordEntity
 import com.notispool.app.data.db.ThreadRuleEntity
+import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.ui.components.ChoicePickerDialog
@@ -86,6 +88,7 @@ fun SettingsScreen(
     notifPermGranted: Boolean,
     totalSaved: Int,
     excludedContacts: List<ThreadRuleEntity>,
+    watchKeywords: List<WatchKeywordEntity>,
     ignoredWords: List<IgnoredWordEntity>,
     settings: VaultSettings,
     onBack: () -> Unit,
@@ -103,6 +106,8 @@ fun SettingsScreen(
     onImportFromFile: () -> Unit,
     onImportFromClipboard: () -> Unit,
     onUnexcludeContact: (ThreadRuleEntity) -> Unit,
+    onAddWatchKeyword: (String) -> Unit,
+    onRemoveWatchKeyword: (String) -> Unit,
     onAddIgnoredWords: (String) -> Unit,
     onRemoveIgnoredWord: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -118,6 +123,7 @@ fun SettingsScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showExcludedDialog by remember { mutableStateOf(false) }
+    var showWatchKeywordsDialog by remember { mutableStateOf(false) }
     var showIgnoredWordsDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
@@ -236,21 +242,30 @@ fun SettingsScreen(
             }
             item {
                 SettingRowItem(
-                    Icons.Rounded.PersonOff,
-                    "Excluded contacts",
-                    if (excludedContacts.isEmpty()) "None excluded" else "${excludedContacts.size} blocked from saving"
-                ) { showExcludedDialog = true }
+                    Icons.Rounded.Radar,
+                    "Watch keywords",
+                    formatTermsSummary(
+                        terms = watchKeywords.map { it.keyword },
+                        emptyLabel = "None added • Priority alert words"
+                    )
+                ) { showWatchKeywordsDialog = true }
             }
             item {
                 SettingRowItem(
                     Icons.Rounded.Block,
                     "Ignored words",
-                    when (ignoredWords.size) {
-                        0 -> "None skipped"
-                        1 -> "1 spam word skipped"
-                        else -> "${ignoredWords.size} spam words skipped"
-                    }
+                    formatTermsSummary(
+                        terms = ignoredWords.map { it.word },
+                        emptyLabel = "None skipped • Block spam words"
+                    )
                 ) { showIgnoredWordsDialog = true }
+            }
+            item {
+                SettingRowItem(
+                    Icons.Rounded.PersonOff,
+                    "Excluded contacts",
+                    if (excludedContacts.isEmpty()) "None excluded" else "${excludedContacts.size} blocked from saving"
+                ) { showExcludedDialog = true }
             }
             item {
                 SettingRowItem(Icons.Rounded.DeleteOutline, "Clear history", "Delete all saved alerts") { showClearDialog = true }
@@ -491,54 +506,35 @@ fun SettingsScreen(
         }
     }
 
+    if (showWatchKeywordsDialog) {
+        TermFilterDialog(
+            title = "Watch keywords",
+            subtitle = "Get priority alerts even when an app is muted.",
+            placeholder = "e.g. refund, parcel, interview",
+            terms = watchKeywords.map { it.keyword },
+            chipBgColor = c.pillActive,
+            chipFgColor = c.accent,
+            addButtonFgColor = c.onAccent,
+            onAddTerms = onAddWatchKeyword,
+            onRemoveTerm = onRemoveWatchKeyword,
+            onDismiss = { showWatchKeywordsDialog = false }
+        )
+    }
+
     if (showIgnoredWordsDialog) {
-        SpoolDialog(onDismissRequest = { showIgnoredWordsDialog = false }) {
-            Text(
-                text = "Ignored words",
-                color = c.text,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Notifications matching these words are skipped before saving.",
-                color = c.muted,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 18.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 280.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 2.dp)
-            ) {
-                TermFilterEditor(
-                    placeholder = "e.g. good morning, sale, promo",
-                    terms = ignoredWords.map { it.word },
-                    chipBgColor = c.coral.copy(alpha = 0.14f),
-                    chipFgColor = c.coral,
-                    addButtonFgColor = Color.White,
-                    suggestions = listOf("good morning", "sale", "promo"),
-                    onAddTerms = onAddIgnoredWords,
-                    onRemoveTerm = onRemoveIgnoredWord
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = { showIgnoredWordsDialog = false }) {
-                    Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
+        TermFilterDialog(
+            title = "Ignored words",
+            subtitle = "Notifications matching these words are skipped before saving.",
+            placeholder = "e.g. good morning, sale, promo",
+            terms = ignoredWords.map { it.word },
+            chipBgColor = c.coral.copy(alpha = 0.14f),
+            chipFgColor = c.coral,
+            addButtonFgColor = Color.White,
+            suggestions = listOf("good morning", "sale", "promo"),
+            onAddTerms = onAddIgnoredWords,
+            onRemoveTerm = onRemoveIgnoredWord,
+            onDismiss = { showIgnoredWordsDialog = false }
+        )
     }
 
     if (showClearDialog) {
@@ -551,6 +547,75 @@ fun SettingsScreen(
             onDismiss = { showClearDialog = false }
         )
     }
+}
+
+@Composable
+private fun TermFilterDialog(
+    title: String,
+    subtitle: String,
+    placeholder: String,
+    terms: List<String>,
+    chipBgColor: Color,
+    chipFgColor: Color,
+    addButtonFgColor: Color,
+    onAddTerms: (String) -> Unit,
+    onRemoveTerm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    suggestions: List<String> = emptyList()
+) {
+    val c = SpoolPaletteCurrent
+    SpoolDialog(onDismissRequest = onDismiss) {
+        Text(
+            text = title,
+            color = c.text,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = subtitle,
+            color = c.muted,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 18.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 280.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 2.dp)
+        ) {
+            TermFilterEditor(
+                placeholder = placeholder,
+                terms = terms,
+                chipBgColor = chipBgColor,
+                chipFgColor = chipFgColor,
+                addButtonFgColor = addButtonFgColor,
+                suggestions = suggestions,
+                onAddTerms = onAddTerms,
+                onRemoveTerm = onRemoveTerm
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+private fun formatTermsSummary(terms: List<String>, emptyLabel: String): String {
+    if (terms.isEmpty()) return emptyLabel
+    return "${terms.size} • ${terms.joinToString(", ")}"
 }
 
 @Composable
@@ -567,7 +632,7 @@ private fun SettingRowItem(icon: ImageVector, title: String, subtitle: String, o
         Spacer(Modifier.width(20.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, color = c.text, fontSize = 15.5.sp)
-            Text(subtitle, color = c.muted, fontSize = 13.sp)
+            Text(subtitle, color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

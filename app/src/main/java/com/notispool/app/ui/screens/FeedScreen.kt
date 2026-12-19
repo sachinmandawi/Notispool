@@ -112,7 +112,7 @@ fun FeedScreen(
         if (items.isEmpty()) {
             item {
                 val (title, subtitle) = when (activeFilter) {
-                    VaultFilter.WATCHED -> "No keyword matches yet" to "Add words in Summary → Keywords."
+                    VaultFilter.WATCHED -> "No keyword matches yet" to "Add words in Settings → Watch keywords."
                     VaultFilter.DELETED -> "No deleted alerts" to "Deleted messages from enabled apps appear here."
                     VaultFilter.ALL -> "No notifications here" to "Enable apps from the Apps tab to start saving."
                 }

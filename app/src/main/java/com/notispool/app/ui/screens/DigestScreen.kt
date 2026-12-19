@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,9 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.AppRuleCount
-import com.notispool.app.data.db.IgnoredWordEntity
 import com.notispool.app.data.db.NotificationEntity
-import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.domain.CategoryClassifier
 import com.notispool.app.ui.components.AppIconCircle
@@ -64,7 +61,6 @@ import com.notispool.app.ui.components.CountCircleBadge
 import com.notispool.app.ui.components.CustomTimePickerDialog
 import com.notispool.app.ui.components.SpoolEmptyState
 import com.notispool.app.ui.components.SpoolSwitch
-import com.notispool.app.ui.components.TermFilterEditor
 import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.components.formatExactTime
 import com.notispool.app.ui.components.formatTimeCountdown
@@ -76,15 +72,13 @@ data class CategoryStat(val category: String, val count: Int)
 
 private enum class DigestSection(val label: String) {
     BRIEFING("Overview"),
-    TRENDS("Stats"),
-    WATCHLIST("Keywords")
+    TRENDS("Stats")
 }
 
 /**
- * Redesigned Digest screen built around 3 clean modes:
+ * Digest screen built around 2 clean modes:
  * - Briefing: schedule ring, category mix bar, actual silenced alerts + quick mute controls
  * - Trends: interactive 7-day bar chart + top active apps
- * - Watchlist: keyword radar + matched alert feed
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -97,17 +91,10 @@ fun DigestScreen(
     topApps: List<AppRuleCount>,
     categoryStats: List<CategoryStat>,
     mutedFeed: List<NotificationEntity>,
-    matchedFeed: List<NotificationEntity>,
     enabledApps: List<ManagedAppItem>,
-    keywords: List<WatchKeywordEntity>,
-    ignoredWords: List<IgnoredWordEntity>,
     settings: VaultSettings,
     onSetDigestTime: (hour24: Int, minute: Int) -> Unit,
     onToggleAppMute: (packageName: String, appLabel: String, muted: Boolean) -> Unit,
-    onAddKeyword: (String) -> Unit,
-    onRemoveKeyword: (String) -> Unit,
-    onAddIgnoredWords: (String) -> Unit,
-    onRemoveIgnoredWord: (String) -> Unit,
     onOpenAppsTab: () -> Unit,
     onCopyText: (String) -> Unit,
     onMarkMutedRead: () -> Unit
@@ -507,62 +494,6 @@ fun DigestScreen(
                     }
                 }
             }
-
-            DigestSection.WATCHLIST -> {
-                item(key = "watch_composer") {
-                    TermRuleCard(
-                        title = "Keyword alerts",
-                        subtitle = "Get instant priority alerts even when an app is muted.",
-                        placeholder = "e.g. refund, parcel, interview",
-                        terms = keywords.map { it.keyword },
-                        chipBgColor = c.pillActive,
-                        chipFgColor = c.accent,
-                        onAddTerms = onAddKeyword,
-                        onRemoveTerm = onRemoveKeyword
-                    )
-                }
-
-                item(key = "ignore_composer") {
-                    Spacer(Modifier.height(10.dp))
-                    TermRuleCard(
-                        title = "Ignore / blocklist words",
-                        subtitle = "Skip matching alerts before saving so spam stays out.",
-                        placeholder = "e.g. good morning, sale, promo",
-                        terms = ignoredWords.map { it.word },
-                        chipBgColor = c.coral.copy(alpha = 0.14f),
-                        chipFgColor = c.coral,
-                        addButtonFgColor = Color.White,
-                        suggestions = listOf("good morning", "sale", "promo"),
-                        onAddTerms = onAddIgnoredWords,
-                        onRemoveTerm = onRemoveIgnoredWord
-                    )
-                }
-
-                item(key = "hdr_matched") {
-                    SectionLabel(
-                        title = "Matched alerts (${matchedFeed.size})",
-                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp)
-                    )
-                }
-
-                if (matchedFeed.isEmpty()) {
-                    item(key = "no_matched") {
-                        SpoolEmptyState(
-                            icon = Icons.Rounded.Radar,
-                            title = if (keywords.isEmpty()) "No keywords added" else "No matches yet",
-                            subtitle = "Alerts matching your keywords appear here."
-                        )
-                    }
-                } else {
-                    items(matchedFeed, key = { "mw_${it.id}" }) { item ->
-                        DigestAlertRow(
-                            item = item,
-                            timeStr = formatCompactTime(context, item.postedAt),
-                            onClick = { onCopyText(item.text) }
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -703,47 +634,6 @@ private fun CategoryMixSection(stats: List<CategoryStat>) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TermRuleCard(
-    title: String,
-    subtitle: String,
-    placeholder: String,
-    terms: List<String>,
-    chipBgColor: Color,
-    chipFgColor: Color,
-    onAddTerms: (String) -> Unit,
-    onRemoveTerm: (String) -> Unit,
-    addButtonFgColor: Color = SpoolPaletteCurrent.onAccent,
-    suggestions: List<String> = emptyList()
-) {
-    val c = SpoolPaletteCurrent
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(c.surface)
-            .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
-            .padding(14.dp)
-    ) {
-        Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(2.dp))
-        Text(subtitle, color = c.muted, fontSize = 12.sp)
-        Spacer(Modifier.height(12.dp))
-        TermFilterEditor(
-            placeholder = placeholder,
-            terms = terms,
-            chipBgColor = chipBgColor,
-            chipFgColor = chipFgColor,
-            addButtonBgColor = chipFgColor,
-            addButtonFgColor = addButtonFgColor,
-            suggestions = suggestions,
-            onAddTerms = onAddTerms,
-            onRemoveTerm = onRemoveTerm
-        )
     }
 }
 
