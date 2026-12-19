@@ -5,17 +5,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,12 +34,14 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,35 +55,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.ui.OpenThread
-import com.notispool.app.ui.components.HeaderIconButton
-import com.notispool.app.ui.components.SpoolTagPill
-import com.notispool.app.ui.components.ThreadAvatar
+import com.notispool.app.ui.components.ChatAvatar
 import com.notispool.app.ui.components.accentForSeed
 import com.notispool.app.ui.components.formatDayHeader
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import kotlinx.coroutines.launch
 import java.util.Date
 
-private sealed class SpoolTimelineItem {
-    data class DayChip(val label: String) : SpoolTimelineItem()
-    data class Entry(val entity: NotificationEntity, val isFirst: Boolean, val isLast: Boolean) : SpoolTimelineItem()
+private sealed class ThreadRow {
+    data class DayPill(val label: String) : ThreadRow()
+    data class Msg(val entity: NotificationEntity, val showTail: Boolean) : ThreadRow()
 }
 
 /**
- * Unique Notispool "Spool Timeline" thread viewer:
- * vertical thread rail connecting message cards on the left with coral deleted accents,
- * inline metadata, group sender badges, and quick Copy/Star/Delete actions.
+ * Authentic chatting-app thread screen: speech tail bubbles, subtle adaptive wallpaper,
+ * colored sender headers, inline bottom-right timestamp, scroll-to-bottom button,
+ * and Copy/Star/Delete actions on tap.
  */
 @Composable
 fun ThreadScreen(
@@ -102,31 +108,33 @@ fun ThreadScreen(
     var showConfirmDelete by remember { mutableStateOf(false) }
     var selectedMsg by remember { mutableStateOf<NotificationEntity?>(null) }
 
-    val items = remember(messages) {
+    val rows = remember(messages) {
         buildList {
             var lastDay: String? = null
-            messages.forEachIndexed { idx, msg ->
+            var lastTimeMs = 0L
+            for (msg in messages) {
                 val day = formatDayHeader(context, msg.postedAt)
-                if (day != lastDay) {
-                    add(SpoolTimelineItem.DayChip(day))
+                val isNewDay = day != lastDay
+                if (isNewDay) {
+                    add(ThreadRow.DayPill(day))
                     lastDay = day
                 }
-                val isFirst = idx == 0 || formatDayHeader(context, messages[idx - 1].postedAt) != day
-                val isLast = idx == messages.lastIndex || formatDayHeader(context, messages[idx + 1].postedAt) != day
-                add(SpoolTimelineItem.Entry(msg, isFirst, isLast))
+                val showTail = isNewDay || (msg.postedAt - lastTimeMs > 120_000L)
+                add(ThreadRow.Msg(msg, showTail))
+                lastTimeMs = msg.postedAt
             }
         }
     }
 
-    LaunchedEffect(items.size) {
-        if (items.isNotEmpty()) listState.scrollToItem(items.lastIndex)
+    LaunchedEffect(rows.size) {
+        if (rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex)
     }
 
-    val showJump by remember {
+    val showScrollDown by remember {
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            total > 5 && lastVisible < total - 2
+            total > 6 && lastVisible < total - 2
         }
     }
 
@@ -140,199 +148,143 @@ fun ThreadScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .background(c.surface)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            HeaderIconButton(Icons.Rounded.ArrowBack, "Back", onBack)
-            Spacer(Modifier.width(12.dp))
-            ThreadAvatar(
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = c.text)
+            }
+            ChatAvatar(
                 label = thread.title,
                 seed = thread.threadKey,
                 appPackageName = thread.packageName,
                 appTag = thread.appLabel,
-                size = 40.dp
+                size = 39.dp
             )
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = thread.title,
                     color = c.text,
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${thread.appLabel} • ${messages.size} spooled",
+                    text = "${thread.appLabel} • ${messages.size} saved",
                     color = c.muted,
-                    fontSize = 11.5.sp
+                    fontSize = 12.sp
                 )
             }
-            HeaderIconButton(Icons.Rounded.DeleteOutline, "Delete thread") {
-                showConfirmDelete = true
+            IconButton(onClick = { showConfirmDelete = true }) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete chat", tint = c.text)
             }
         }
         HorizontalDivider(color = c.lineSoft, thickness = 1.dp)
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            ChatWallpaperPattern(patternColor = c.wallpaperPattern, modifier = Modifier.fillMaxSize())
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
             ) {
-                itemsIndexed(
-                    items = items,
-                    key = { idx, item ->
-                        when (item) {
-                            is SpoolTimelineItem.DayChip -> "day_${item.label}_$idx"
-                            is SpoolTimelineItem.Entry -> "e_${item.entity.id}"
-                        }
-                    }
-                ) { _, item ->
-                    when (item) {
-                        is SpoolTimelineItem.DayChip -> {
+                item(key = "local_notice") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp, bottom = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.surface.copy(alpha = 0.94f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = c.amber, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = item.label,
-                                color = c.accent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.1.sp,
-                                modifier = Modifier.padding(top = 10.dp, bottom = 8.dp, start = 28.dp)
+                                text = "Saved offline • Read without blue ticks",
+                                color = c.amber,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
                             )
                         }
+                    }
+                }
 
-                        is SpoolTimelineItem.Entry -> {
-                            val msg = item.entity
-                            val dotColor = when {
-                                msg.isDeleted -> c.coral
-                                msg.isMatched -> c.amber
-                                msg.isStarred -> c.mint
-                                else -> c.accent
-                            }
-                            val (sender, body) = remember(msg.text) {
-                                val idx = msg.text.indexOf(": ")
-                                if (idx in 1..26) msg.text.substring(0, idx) to msg.text.substring(idx + 2)
-                                else null to msg.text
-                            }
-
-                            Row(
+                itemsIndexed(
+                    items = rows,
+                    key = { index, row ->
+                        when (row) {
+                            is ThreadRow.DayPill -> "day_${row.label}_$index"
+                            is ThreadRow.Msg -> "msg_${row.entity.id}"
+                        }
+                    }
+                ) { _, row ->
+                    when (row) {
+                        is ThreadRow.DayPill -> {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(IntrinsicSize.Min)
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                // Left vertical spool rail
-                                Box(
+                                Text(
+                                    text = row.label,
+                                    color = c.muted,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier
-                                        .width(22.dp)
-                                        .fillMaxHeight(),
-                                    contentAlignment = Alignment.TopCenter
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(2.dp)
-                                            .fillMaxHeight()
-                                            .background(c.line)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 16.dp)
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(dotColor)
-                                            .border(2.dp, c.bg, CircleShape)
-                                    )
-                                }
-
-                                Spacer(Modifier.width(8.dp))
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(bottom = 9.dp)
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(if (msg.isDeleted) c.coral.copy(alpha = 0.08f) else c.surface)
-                                        .border(
-                                            1.dp,
-                                            if (msg.isDeleted) c.coral.copy(alpha = 0.45f) else c.line,
-                                            RoundedCornerShape(18.dp)
-                                        )
-                                        .clickable {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            selectedMsg = msg
-                                        }
-                                        .padding(13.dp)
-                                ) {
-                                    if (sender != null) {
-                                        Text(
-                                            text = sender,
-                                            color = accentForSeed(sender),
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                    }
-                                    Text(
-                                        text = body,
-                                        color = c.text,
-                                        fontSize = 14.5.sp,
-                                        lineHeight = 20.sp
-                                    )
-                                    Spacer(Modifier.height(7.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (msg.isDeleted) {
-                                                Icon(Icons.Rounded.Block, contentDescription = null, tint = c.coral, modifier = Modifier.size(12.dp))
-                                                SpoolTagPill("DELETED", c.coral)
-                                            }
-                                            if (msg.isMatched) {
-                                                SpoolTagPill("WATCH", c.amber)
-                                            }
-                                            if (msg.isStarred) {
-                                                Icon(Icons.Rounded.Star, contentDescription = null, tint = c.amber, modifier = Modifier.size(13.dp))
-                                            }
-                                        }
-                                        Text(
-                                            text = DateFormat.format("h:mm a", Date(msg.postedAt)).toString(),
-                                            color = c.dim,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(c.surface)
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
                             }
+                        }
+
+                        is ThreadRow.Msg -> {
+                            IncomingChatBubble(
+                                message = row.entity,
+                                showTail = row.showTail,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedMsg = row.entity
+                                },
+                                modifier = Modifier.padding(top = if (row.showTail) 7.dp else 2.5.dp)
+                            )
                         }
                     }
                 }
             }
 
             androidx.compose.animation.AnimatedVisibility(
-                visible = showJump,
+                visible = showScrollDown,
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(16.dp)
+                    .padding(end = 14.dp, bottom = 14.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .background(c.accent)
+                        .background(c.surface2)
+                        .border(1.dp, c.line, CircleShape)
                         .clickable {
                             scope.launch {
-                                if (items.isNotEmpty()) listState.animateScrollToItem(items.lastIndex)
+                                if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex)
                             }
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Latest", tint = c.onAccent, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.KeyboardDoubleArrowDown, contentDescription = "Bottom", tint = c.muted, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -341,39 +293,37 @@ fun ThreadScreen(
     selectedMsg?.let { msg ->
         AlertDialog(
             onDismissRequest = { selectedMsg = null },
-            containerColor = c.surface,
+            containerColor = c.surface2,
             titleContentColor = c.text,
             title = {
                 Text(
                     text = DateFormat.format("d MMM • h:mm a", Date(msg.postedAt)).toString(),
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     color = c.muted
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ActionDialogRow(Icons.Rounded.ContentCopy, "Copy text", c.text) {
+                    ActionRow(Icons.Rounded.ContentCopy, "Copy message", c.text) {
                         onCopyMessage(msg.text)
                         selectedMsg = null
                     }
-                    ActionDialogRow(
+                    ActionRow(
                         if (msg.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                        if (msg.isStarred) "Remove star" else "Star message",
+                        if (msg.isStarred) "Unstar message" else "Star message",
                         if (msg.isStarred) c.amber else c.text
                     ) {
                         onToggleStar(msg.id)
                         selectedMsg = null
                     }
-                    ActionDialogRow(Icons.Rounded.DeleteOutline, "Delete message", c.coral) {
+                    ActionRow(Icons.Rounded.DeleteOutline, "Delete message", c.coral) {
                         onDeleteMessage(msg.id)
                         selectedMsg = null
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedMsg = null }) {
-                    Text("Close", color = c.muted)
-                }
+                TextButton(onClick = { selectedMsg = null }) { Text("Close", color = c.muted) }
             }
         )
     }
@@ -381,10 +331,10 @@ fun ThreadScreen(
     if (showConfirmDelete) {
         AlertDialog(
             onDismissRequest = { showConfirmDelete = false },
-            containerColor = c.surface,
+            containerColor = c.surface2,
             titleContentColor = c.text,
             textContentColor = c.muted,
-            title = { Text("Delete thread?", fontWeight = FontWeight.Bold) },
+            title = { Text("Delete chat?", fontWeight = FontWeight.SemiBold) },
             text = { Text("Remove all saved messages from ${thread.title}?") },
             confirmButton = {
                 TextButton(onClick = {
@@ -393,24 +343,190 @@ fun ThreadScreen(
                 }) { Text("Delete", color = c.coral, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmDelete = false }) { Text("Cancel", color = c.muted) }
+                TextButton(onClick = { showConfirmDelete = false }) { Text("Cancel", color = c.accent) }
             }
         )
     }
 }
 
 @Composable
-private fun ActionDialogRow(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+private fun ActionRow(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, color = tint, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun IncomingChatBubble(
+    message: NotificationEntity,
+    showTail: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = SpoolPaletteCurrent
+    val bubbleColor = if (message.isDeleted) c.bubbleDeleted else c.bubble
+    val timeText = remember(message.postedAt) {
+        DateFormat.format("h:mm a", Date(message.postedAt)).toString()
+    }
+    val (groupSender, bodyText) = remember(message.text) {
+        val idx = message.text.indexOf(": ")
+        if (idx in 1..28) message.text.substring(0, idx) to message.text.substring(idx + 2)
+        else null to message.text
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(end = 52.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        if (showTail) {
+            Canvas(modifier = Modifier.size(width = 8.dp, height = 13.dp)) {
+                val tail = Path().apply {
+                    moveTo(size.width, 0f)
+                    lineTo(0f, 0f)
+                    quadraticTo(size.width * 0.25f, size.height * 0.35f, size.width, size.height)
+                    close()
+                }
+                drawPath(path = tail, color = bubbleColor)
+            }
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
+
+        val shape = RoundedCornerShape(
+            topStart = if (showTail) 0.dp else 10.dp,
+            topEnd = 10.dp,
+            bottomEnd = 10.dp,
+            bottomStart = 10.dp
+        )
+
+        Column(
+            modifier = Modifier
+                .widthIn(min = 84.dp, max = 308.dp)
+                .clip(shape)
+                .background(bubbleColor)
+                .then(
+                    if (message.isDeleted) Modifier.border(0.8.dp, c.coral.copy(alpha = 0.45f), shape)
+                    else Modifier
+                )
+                .clickable(onClick = onClick)
+                .padding(start = 10.dp, end = 9.dp, top = 6.dp, bottom = 6.dp)
+        ) {
+            if (groupSender != null) {
+                Text(
+                    text = groupSender,
+                    color = accentForSeed(groupSender),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(1.dp))
+            }
+            if (message.isDeleted) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                ) {
+                    Icon(Icons.Rounded.Block, contentDescription = null, tint = c.coral, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Deleted by sender",
+                        color = c.coral,
+                        fontSize = 11.sp,
+                        fontStyle = FontStyle.Italic,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            InlineMetaLayout(
+                message = {
+                    Text(
+                        text = bodyText,
+                        color = c.text,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp
+                    )
+                },
+                meta = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (message.isStarred) {
+                            Icon(Icons.Rounded.Star, contentDescription = null, tint = c.muted, modifier = Modifier.size(11.dp))
+                        }
+                        Text(text = timeText, color = c.muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineMetaLayout(
+    message: @Composable () -> Unit,
+    meta: @Composable () -> Unit
+) {
+    Layout(contents = listOf(message, meta)) { (msgMeasurables, metaMeasurables), constraints ->
+        val gapPx = 10.dp.roundToPx()
+        val metaPlaceable = metaMeasurables.first().measure(Constraints())
+        val maxW = constraints.maxWidth
+        val msgPlaceable = msgMeasurables.first().measure(
+            constraints.copy(minWidth = 0, maxWidth = maxW)
+        )
+        val fitsOnOneLine = msgPlaceable.height <= 26.sp.roundToPx() &&
+            (msgPlaceable.width + gapPx + metaPlaceable.width) <= maxW
+
+        if (fitsOnOneLine) {
+            val totalW = (msgPlaceable.width + gapPx + metaPlaceable.width).coerceAtLeast(constraints.minWidth)
+            val totalH = maxOf(msgPlaceable.height, metaPlaceable.height)
+            layout(totalW, totalH) {
+                msgPlaceable.placeRelative(0, 0)
+                metaPlaceable.placeRelative(totalW - metaPlaceable.width, totalH - metaPlaceable.height)
+            }
+        } else {
+            val totalW = maxOf(msgPlaceable.width, metaPlaceable.width).coerceAtLeast(constraints.minWidth)
+            val topGap = 2.dp.roundToPx()
+            val totalH = msgPlaceable.height + topGap + metaPlaceable.height
+            layout(totalW, totalH) {
+                msgPlaceable.placeRelative(0, 0)
+                metaPlaceable.placeRelative(totalW - metaPlaceable.width, msgPlaceable.height + topGap)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatWallpaperPattern(patternColor: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val step = 36.dp.toPx()
+        val cols = (size.width / step).toInt() + 1
+        val rows = (size.height / step).toInt() + 1
+        for (r in 0..rows) {
+            val offsetX = if (r % 2 == 0) 0f else step / 2f
+            for (c in 0..cols) {
+                val x = c * step + offsetX
+                val y = r * step
+                when ((r + c) % 4) {
+                    0 -> drawCircle(patternColor, radius = 2.2f, center = Offset(x, y))
+                    1 -> drawCircle(patternColor, radius = 4.2f, center = Offset(x, y), style = Stroke(1.1f))
+                    2 -> drawLine(patternColor, Offset(x - 3f, y - 3f), Offset(x + 3f, y + 3f), strokeWidth = 1.1f)
+                    else -> drawLine(patternColor, Offset(x - 3.5f, y), Offset(x + 3.5f, y), strokeWidth = 1.1f)
+                }
+            }
+        }
     }
 }

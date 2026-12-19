@@ -1,6 +1,7 @@
 package com.notispool.app.data.repo
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import com.notispool.app.data.db.AppRuleCount
 import com.notispool.app.data.db.AppRuleEntity
@@ -11,18 +12,26 @@ import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultPrefs
 import com.notispool.app.data.prefs.VaultSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+data class InstalledAppInfo(
+    val packageName: String,
+    val label: String
+)
+
 class VaultRepository(
-    context: Context,
+    private val context: Context,
     private val dao: NotificationDao,
     private val prefs: VaultPrefs
 ) {
     private val pm: PackageManager = context.applicationContext.packageManager
+    private val selfPackage: String = context.applicationContext.packageName
     private val labelCache = ConcurrentHashMap<String, String>()
 
     val settings: StateFlow<VaultSettings> = prefs.settings
@@ -50,6 +59,25 @@ class VaultRepository(
     fun observeWatchKeywords(): Flow<List<WatchKeywordEntity>> = dao.observeWatchKeywords()
     fun observeTimestampsLastWeek(): Flow<List<Long>> = dao.observeTimestampsSince(startOfSevenDaysAgoMs())
 
+    suspend fun loadInstalledApps(): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val seen = linkedMapOf<String, String>()
+        runCatching {
+            val resolved = pm.queryIntentActivities(launcherIntent, 0)
+            for (ri in resolved) {
+                val pkg = ri.activityInfo?.packageName ?: continue
+                if (pkg == selfPackage || pkg in seen) continue
+                val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault("")
+                    .ifBlank { resolveAppLabel(pkg) }
+                seen[pkg] = label
+                labelCache[pkg] = label
+            }
+        }
+        seen.entries
+            .map { InstalledAppInfo(packageName = it.key, label = it.value) }
+            .sortedBy { it.label.lowercase() }
+    }
+
     fun resolveAppLabel(packageName: String): String {
         return labelCache.getOrPut(packageName) {
             try {
@@ -72,16 +100,32 @@ class VaultRepository(
             dao.touchRule(packageName, appLabel, nowMs)
             return existing
         }
+        // All apps default to OFF — users explicitly opt in from the Apps tab.
         val created = AppRuleEntity(
             packageName = packageName,
             appLabel = appLabel,
-            saveEnabled = true,
+            saveEnabled = false,
             digestMuted = false,
             dismissFromShade = false,
             lastSeenAt = nowMs
         )
         dao.insertRuleIfMissing(created)
         return created
+    }
+
+    private suspend fun ensureRuleExists(packageName: String, appLabel: String) {
+        if (dao.getRule(packageName) == null) {
+            dao.insertRuleIfMissing(
+                AppRuleEntity(
+                    packageName = packageName,
+                    appLabel = appLabel.ifBlank { resolveAppLabel(packageName) },
+                    saveEnabled = false,
+                    digestMuted = false,
+                    dismissFromShade = false,
+                    lastSeenAt = System.currentTimeMillis()
+                )
+            )
+        }
     }
 
     suspend fun insertNotification(entity: NotificationEntity) = dao.insert(entity)
@@ -92,9 +136,39 @@ class VaultRepository(
     suspend fun clearUnstarred() = dao.clearUnstarred()
     suspend fun clearAll() = dao.clearAll()
     suspend fun getAllForExport(): List<NotificationEntity> = dao.getAllForExport()
-    suspend fun setAppSaveEnabled(packageName: String, enabled: Boolean) = dao.setSaveEnabled(packageName, enabled)
-    suspend fun setAppDigestMuted(packageName: String, muted: Boolean) = dao.setDigestMuted(packageName, muted)
-    suspend fun setAppDismissFromShade(packageName: String, dismiss: Boolean) = dao.setDismissFromShade(packageName, dismiss)
+
+    suspend fun setAppSaveEnabled(packageName: String, appLabel: String, enabled: Boolean) {
+        ensureRuleExists(packageName, appLabel)
+        dao.setSaveEnabled(packageName, enabled)
+    }
+
+    suspend fun setAppDigestMuted(packageName: String, appLabel: String, muted: Boolean) {
+        ensureRuleExists(packageName, appLabel)
+        dao.setDigestMuted(packageName, muted)
+    }
+
+    suspend fun setAppDismissFromShade(packageName: String, appLabel: String, dismiss: Boolean) {
+        ensureRuleExists(packageName, appLabel)
+        dao.setDismissFromShade(packageName, dismiss)
+    }
+
+    suspend fun setAllAppsSaveEnabled(apps: List<InstalledAppInfo>, enabled: Boolean) {
+        val now = System.currentTimeMillis()
+        for (app in apps) {
+            dao.insertRuleIfMissing(
+                AppRuleEntity(
+                    packageName = app.packageName,
+                    appLabel = app.label,
+                    saveEnabled = enabled,
+                    digestMuted = false,
+                    dismissFromShade = false,
+                    lastSeenAt = now
+                )
+            )
+            dao.setSaveEnabled(app.packageName, enabled)
+        }
+    }
+
     suspend fun getTodayCountSync(): Int = dao.getTodayCountSince(startOfTodayMs())
     suspend fun getDeletedCountSync(): Int = dao.getDeletedCountSync()
     suspend fun getMutedCountToday(): Int = dao.getMutedCountSince(startOfTodayMs())

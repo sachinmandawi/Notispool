@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -33,21 +34,25 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Stream
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -97,12 +101,12 @@ import java.util.Locale
 import kotlin.math.abs
 
 private val tagSeeds = listOf(
-    Color(0xFF7080FF),
-    Color(0xFF2ED5A8),
+    Color(0xFF25D366),
+    Color(0xFF53BDEB),
     Color(0xFFFFB84D),
-    Color(0xFFFF5D73),
-    Color(0xFF3EC6FF),
-    Color(0xFFA78BFA)
+    Color(0xFFF15C6D),
+    Color(0xFFB39DFF),
+    Color(0xFF2ED5A8)
 )
 
 fun accentForSeed(seed: String): Color =
@@ -152,7 +156,7 @@ fun formatCompactTime(context: Context, epochMs: Long): String {
         else -> DateUtils.formatDateTime(
             context,
             epochMs,
-            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE
         )
     }
 }
@@ -166,13 +170,13 @@ fun formatDayHeader(context: Context, epochMs: Long): String {
     val itemDay = cal.get(Calendar.DAY_OF_YEAR)
 
     return when {
-        itemYear == todayYear && itemDay == todayDay -> "TODAY"
-        itemYear == todayYear && itemDay == todayDay - 1 -> "YESTERDAY"
+        itemYear == todayYear && itemDay == todayDay -> "Today"
+        itemYear == todayYear && itemDay == todayDay - 1 -> "Yesterday"
         else -> DateUtils.formatDateTime(
             context,
             epochMs,
             DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
-        ).uppercase()
+        )
     }
 }
 
@@ -200,18 +204,45 @@ fun rememberAppIcon(packageName: String?): ImageBitmap? {
 }
 
 /**
- * Distinct Notispool coiled spool monogram emblem.
+ * Large, crisp circular notification count badge (always a true readable circle).
  */
 @Composable
-fun SpoolEmblem(size: Dp = 34.dp) {
+fun CountCircleBadge(
+    count: Int,
+    backgroundColor: Color,
+    contentColor: Color = Color.White,
+    size: Dp = 24.dp,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 0) return
+    val text = if (count > 99) "99+" else count.toString()
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = size, minHeight = size)
+            .clip(CircleShape)
+            .background(backgroundColor)
+            .padding(horizontal = if (text.length > 1) 6.dp else 0.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = contentColor,
+            fontSize = if (size >= 24.dp) 11.5.sp else 10.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+fun SpoolEmblem(size: Dp = 46.dp) {
     val c = SpoolPaletteCurrent
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.32f))
-            .background(
-                Brush.linearGradient(listOf(c.accent, c.violet))
-            ),
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(c.accent, c.mint))),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(size * 0.56f)) {
@@ -227,11 +258,11 @@ fun SpoolEmblem(size: Dp = 34.dp) {
             }
             drawPath(
                 path = path,
-                color = Color.White,
+                color = c.onAccent,
                 style = Stroke(width = w * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
             drawCircle(
-                color = Color.White,
+                color = c.onAccent,
                 radius = w * 0.11f,
                 center = Offset(w * 0.86f, h * 0.78f)
             )
@@ -240,7 +271,7 @@ fun SpoolEmblem(size: Dp = 34.dp) {
 }
 
 /**
- * Crisp custom pill toggle that works identically on Dark, Light, AMOLED & Material themes.
+ * Crisp custom pill toggle working cleanly on Dark, Light, AMOLED, and Material You.
  */
 @Composable
 fun SpoolSwitch(
@@ -256,12 +287,12 @@ fun SpoolSwitch(
         label = "swTrack"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) c.accent else c.line,
+        targetValue = if (checked) c.accent else c.muted.copy(alpha = 0.45f),
         animationSpec = tween(180),
         label = "swBorder"
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) Color.White else c.muted,
+        targetValue = if (checked) c.onAccent else c.muted,
         animationSpec = tween(180),
         label = "swThumb"
     )
@@ -302,24 +333,22 @@ fun SpoolSwitch(
 }
 
 @Composable
-fun AppIconTile(
+fun AppIconCircle(
     packageName: String,
     label: String,
-    size: Dp = 44.dp,
+    size: Dp = 46.dp,
     badgeCount: Int = 0
 ) {
     val c = SpoolPaletteCurrent
     val iconBitmap = rememberAppIcon(packageName)
     val tint = accentForSeed(packageName)
 
-    Box(modifier = Modifier.size(size + if (badgeCount > 0) 4.dp else 0.dp)) {
+    Box(modifier = Modifier.size(size)) {
         Box(
             modifier = Modifier
                 .size(size)
-                .align(Alignment.Center)
-                .clip(RoundedCornerShape(size * 0.30f))
-                .background(if (iconBitmap != null) c.surface2 else tint.copy(alpha = 0.16f))
-                .border(1.dp, c.lineSoft, RoundedCornerShape(size * 0.30f)),
+                .clip(CircleShape)
+                .background(if (iconBitmap != null) c.surface2 else tint.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
             if (iconBitmap != null) {
@@ -333,39 +362,33 @@ fun AppIconTile(
                 Text(
                     text = initialsOf(label),
                     color = tint,
-                    fontSize = if (size >= 44.dp) 14.sp else 11.5.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = if (size >= 44.dp) 14.5.sp else 12.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
         if (badgeCount > 0) {
-            Box(
+            CountCircleBadge(
+                count = badgeCount,
+                backgroundColor = c.accent,
+                contentColor = c.onAccent,
+                size = 20.dp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .clip(CircleShape)
-                    .background(c.accent)
-                    .border(1.5.dp, c.surface, CircleShape)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (badgeCount > 99) "99+" else "$badgeCount",
-                    color = c.onAccent,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+                    .offset(x = 4.dp, y = (-3).dp)
+                    .border(1.5.dp, c.bg, CircleShape)
+            )
         }
     }
 }
 
 @Composable
-fun ThreadAvatar(
+fun ChatAvatar(
     label: String,
     seed: String,
     appPackageName: String? = null,
     appTag: String? = null,
-    size: Dp = 46.dp
+    size: Dp = 50.dp
 ) {
     val c = SpoolPaletteCurrent
     val tint = accentForSeed(seed)
@@ -375,27 +398,25 @@ fun ThreadAvatar(
         Box(
             modifier = Modifier
                 .size(size)
-                .clip(RoundedCornerShape(size * 0.32f))
-                .background(tint.copy(alpha = if (c.isDark) 0.16f else 0.13f))
-                .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(size * 0.32f)),
+                .clip(CircleShape)
+                .background(tint.copy(alpha = if (c.isDark) 0.18f else 0.15f)),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = initialsOf(label),
                 color = tint,
-                fontSize = if (size >= 44.dp) 14.5.sp else 12.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontSize = if (size >= 46.dp) 16.sp else 13.sp,
+                fontWeight = FontWeight.Bold
             )
         }
         if (miniIcon != null || !appTag.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = 2.dp, y = 2.dp)
                     .size(18.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(c.surface)
-                    .border(1.5.dp, c.bg, RoundedCornerShape(6.dp)),
+                    .clip(CircleShape)
+                    .background(c.bg)
+                    .border(1.5.dp, c.bg, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (miniIcon != null) {
@@ -405,7 +426,7 @@ fun ThreadAvatar(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(15.dp)
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(CircleShape)
                     )
                 } else {
                     Text(
@@ -420,93 +441,69 @@ fun ThreadAvatar(
     }
 }
 
+/**
+ * Clean minimal chatting-app header: bold title + Search + 3-dot (Settings).
+ */
 @Composable
 fun SpoolHeader(
-    title: String,
-    subtitle: String? = null,
+    title: String = "Notispool",
     capturePaused: Boolean = false,
     onSearchClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    onMenuClick: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
     val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .background(c.bar)
+            .padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-            SpoolEmblem(size = 34.dp)
-            Spacer(Modifier.width(11.dp))
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = title,
-                        color = c.text,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.5).sp
-                    )
-                    if (capturePaused) {
-                        Spacer(Modifier.width(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(c.amber.copy(alpha = 0.16f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Pause, contentDescription = null, tint = c.amber, modifier = Modifier.size(10.dp))
-                            Spacer(Modifier.width(2.dp))
-                            Text("PAUSED", color = c.amber, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                    }
-                }
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        color = c.muted,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                color = c.text,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp
+            )
+            if (capturePaused) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Paused",
+                    color = c.amber,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.amber.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HeaderIconButton(Icons.Rounded.Search, "Search") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSearchClick()
+            }) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.text, modifier = Modifier.size(23.dp))
             }
-            HeaderIconButton(Icons.Rounded.Settings, "Settings") {
+            IconButton(onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onSettingsClick()
+                onMenuClick()
+            }) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "Settings", tint = c.text, modifier = Modifier.size(23.dp))
             }
         }
-    }
-}
-
-@Composable
-fun HeaderIconButton(icon: ImageVector, contentDesc: String, onClick: () -> Unit) {
-    val c = SpoolPaletteCurrent
-    Box(
-        modifier = Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(c.surface)
-            .border(1.dp, c.line, RoundedCornerShape(13.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = contentDesc, tint = c.text, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
 fun SpoolSearchField(
     query: String,
-    placeholder: String = "Search threads, apps, keywords...",
+    placeholder: String = "Search...",
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit
 ) {
@@ -517,25 +514,24 @@ fun SpoolSearchField(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(c.surface)
-            .border(1.dp, c.accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 13.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp)
+            .padding(top = 2.dp, bottom = 8.dp)
+            .clip(CircleShape)
+            .background(c.surface2)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.Search, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(9.dp))
+        Icon(Icons.Rounded.Search, contentDescription = null, tint = c.muted, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(10.dp))
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
-                Text(placeholder, color = c.dim, fontSize = 13.5.sp)
+                Text(placeholder, color = c.muted, fontSize = 14.5.sp)
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = TextStyle(color = c.text, fontSize = 13.5.sp),
+                textStyle = TextStyle(color = c.text, fontSize = 14.5.sp),
                 cursorBrush = SolidColor(c.accent),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -548,7 +544,7 @@ fun SpoolSearchField(
                 contentDescription = "Clear",
                 tint = c.muted,
                 modifier = Modifier
-                    .size(17.dp)
+                    .size(18.dp)
                     .clickable(onClick = onClear)
             )
         }
@@ -568,23 +564,23 @@ fun SpoolFilterRow(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 10.dp),
+            .padding(horizontal = 14.dp)
+            .padding(top = 2.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (activeAppLabel != null && onClearApp != null) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CircleShape)
                     .background(c.accent)
                     .clickable(onClick = onClearApp)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(activeAppLabel, color = c.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(activeAppLabel, color = c.onAccent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(4.dp))
-                Icon(Icons.Rounded.Close, contentDescription = "Clear app", tint = c.onAccent, modifier = Modifier.size(13.dp))
+                Icon(Icons.Rounded.Close, contentDescription = "Clear app", tint = c.onAccent, modifier = Modifier.size(14.dp))
             }
         }
         listOf(
@@ -594,67 +590,55 @@ fun SpoolFilterRow(
             VaultFilter.WATCHED to "Watched"
         ).forEach { (filter, label) ->
             val active = filter == selected
-            val bg by animateColorAsState(if (active) c.pillActive else c.surface, label = "cfBg")
-            val fg by animateColorAsState(
-                when {
-                    active -> c.accent
-                    filter == VaultFilter.DELETED -> c.coral
-                    else -> c.muted
-                },
-                label = "cfFg"
-            )
-            val stroke = if (active) c.accent.copy(alpha = 0.45f) else c.line
+            val bg by animateColorAsState(if (active) c.pillActive else c.surface2, tween(160), label = "fBg")
+            val fg by animateColorAsState(if (active) c.accent else c.muted, tween(160), label = "fFg")
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CircleShape)
                     .background(bg)
-                    .border(1.dp, stroke, RoundedCornerShape(12.dp))
                     .clickable {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelect(filter)
                     }
-                    .padding(horizontal = 13.dp, vertical = 6.dp)
+                    .padding(horizontal = 15.dp, vertical = 7.dp)
             ) {
-                Text(label, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = label,
+                    color = fg,
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                )
             }
         }
     }
 }
 
 @Composable
-fun SpoolTagPill(label: String, tint: Color) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(tint.copy(alpha = 0.14f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = label,
-            color = tint,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.4.sp
-        )
-    }
-}
-
-@Composable
-fun CategoryBadge(category: String) {
+fun CategoryDotTag(category: String) {
     val c = SpoolPaletteCurrent
     val (label, tint) = when (category) {
-        CategoryClassifier.FINANCE -> "FIN" to c.mint
-        CategoryClassifier.PROMO -> "PROMO" to c.amber
-        CategoryClassifier.SOCIAL -> "SOCIAL" to c.cyan
+        CategoryClassifier.FINANCE -> "Finance" to c.accent
+        CategoryClassifier.PROMO -> "Promo" to c.amber
+        CategoryClassifier.SOCIAL -> "Social" to c.cyan
         else -> return
     }
-    SpoolTagPill(label, tint)
+    Text(
+        text = label,
+        color = tint,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    )
 }
 
 @Composable
 fun SpoolEmptyState(
     icon: ImageVector,
     title: String,
+    subtitle: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
@@ -662,108 +646,110 @@ fun SpoolEmptyState(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 58.dp, horizontal = 24.dp),
+            .padding(vertical = 64.dp, horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(62.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(c.surface)
-                .border(1.dp, c.line, RoundedCornerShape(20.dp)),
+                .size(66.dp)
+                .clip(CircleShape)
+                .background(c.surface2),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = c.muted, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = null, tint = c.muted, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text(title, color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        Text(title, color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = c.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(c.accent)
+                    .clip(CircleShape)
+                    .background(c.pillActive)
                     .clickable(onClick = onAction)
-                    .padding(horizontal = 18.dp, vertical = 9.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                Text(actionLabel, color = c.onAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                Text(actionLabel, color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
 /**
- * Distinct 4-tab Floating Capsule Dock for Notispool.
+ * Clean flat chatting-app bottom bar with rounded active pill and readable circular badges.
  */
 @Composable
-fun SpoolCapsuleDock(
+fun SpoolBottomBar(
     selected: VaultTab,
     deletedBadge: Int,
-    appsCountBadge: Int,
+    enabledAppsBadge: Int,
     mutedBadge: Int,
     onSelect: (VaultTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = SpoolPaletteCurrent
     val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(28.dp)
-
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(c.dockBg)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
     ) {
+        HorizontalDivider(color = c.lineSoft, thickness = 0.8.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(elevation = if (c.isDark) 20.dp else 12.dp, shape = shape)
-                .clip(shape)
-                .background(c.dockBg)
-                .border(1.dp, c.line, shape)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            DockCell(
-                label = "Threads",
-                icon = Icons.Rounded.Forum,
+            BottomNavCell(
+                label = "Chats",
+                icon = if (selected == VaultTab.THREADS) Icons.Rounded.Chat else Icons.Rounded.ChatBubbleOutline,
                 active = selected == VaultTab.THREADS,
                 badge = deletedBadge,
                 badgeColor = c.coral,
+                badgeTextColor = Color.White,
                 modifier = Modifier.weight(1f)
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSelect(VaultTab.THREADS)
             }
-            DockCell(
+            BottomNavCell(
                 label = "Feed",
-                icon = Icons.Rounded.Stream,
+                icon = if (selected == VaultTab.FEED) Icons.Rounded.Notifications else Icons.Rounded.NotificationsNone,
                 active = selected == VaultTab.FEED,
                 badge = 0,
                 badgeColor = c.accent,
+                badgeTextColor = c.onAccent,
                 modifier = Modifier.weight(1f)
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSelect(VaultTab.FEED)
             }
-            DockCell(
+            BottomNavCell(
                 label = "Apps",
-                icon = Icons.Rounded.Apps,
+                icon = if (selected == VaultTab.APPS) Icons.Rounded.Apps else Icons.Rounded.GridView,
                 active = selected == VaultTab.APPS,
-                badge = appsCountBadge,
+                badge = enabledAppsBadge,
                 badgeColor = c.accent,
+                badgeTextColor = c.onAccent,
                 modifier = Modifier.weight(1f)
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSelect(VaultTab.APPS)
             }
-            DockCell(
+            BottomNavCell(
                 label = "Digest",
-                icon = Icons.Rounded.Insights,
+                icon = Icons.Rounded.Schedule,
                 active = selected == VaultTab.DIGEST,
                 badge = mutedBadge,
                 badgeColor = c.mint,
+                badgeTextColor = Color.White,
                 modifier = Modifier.weight(1f)
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -774,65 +760,66 @@ fun SpoolCapsuleDock(
 }
 
 @Composable
-private fun DockCell(
+private fun BottomNavCell(
     label: String,
     icon: ImageVector,
     active: Boolean,
     badge: Int,
     badgeColor: Color,
+    badgeTextColor: Color,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
-    val bg by animateColorAsState(if (active) c.pillActive else Color.Transparent, tween(200), label = "dcBg")
-    val fg by animateColorAsState(if (active) c.accent else c.muted, tween(180), label = "dcFg")
+    val pillBg by animateColorAsState(if (active) c.pillActive else Color.Transparent, tween(170), label = "bnBg")
+    val iconTint by animateColorAsState(if (active) c.accent else c.text.copy(alpha = 0.78f), tween(150), label = "bnFg")
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(bg)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
             )
-            .padding(vertical = 8.dp),
+            .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box {
-            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .width(58.dp)
+                    .height(32.dp)
+                    .clip(CircleShape)
+                    .background(pillBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(21.dp))
+            }
             if (badge > 0) {
-                Box(
+                CountCircleBadge(
+                    count = badge,
+                    backgroundColor = badgeColor,
+                    contentColor = badgeTextColor,
+                    size = 19.dp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 10.dp, y = (-5).dp)
-                        .clip(CircleShape)
-                        .background(badgeColor)
-                        .padding(horizontal = 4.dp, vertical = 0.5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (badge > 99) "99+" else "$badge",
-                        color = Color.White,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                }
+                        .offset(x = (-6).dp, y = (-3).dp)
+                        .border(1.5.dp, c.dockBg, CircleShape)
+                )
             }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = label,
-            color = fg,
-            fontSize = 10.5.sp,
+            color = if (active) c.text else c.muted,
+            fontSize = 11.5.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
         )
     }
 }
 
 /**
- * Modern Custom Exact Time Picker Dialog (Hour + Minute steppers + AM/PM toggle + live countdown).
- * Only custom exact time — zero preset buttons.
+ * Modern Custom-Only Exact Time Picker Dialog (no preset buttons).
  */
 @Composable
 fun CustomTimePickerDialog(
@@ -873,18 +860,17 @@ fun CustomTimePickerDialog(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "CUSTOM DIGEST TIME",
-                color = c.accent,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp
+                text = "Custom digest time",
+                color = c.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = formatTimeCountdown(hour24, minute),
-                color = c.muted,
+                text = "Triggers ${formatTimeCountdown(hour24, minute)}",
+                color = c.accent,
                 fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.height(20.dp))
 
@@ -922,7 +908,6 @@ fun CustomTimePickerDialog(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .background(c.surface2)
-                        .border(1.dp, c.line, RoundedCornerShape(16.dp))
                         .padding(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -938,7 +923,6 @@ fun CustomTimePickerDialog(
             }
 
             Spacer(Modifier.height(14.dp))
-            // Fine +/- 5 min helper strip for fast exact selection without presets
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickDeltaPill(Icons.Rounded.Remove, "5m") {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -955,10 +939,7 @@ fun CustomTimePickerDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                ) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
                     Text("Cancel", color = c.muted, fontWeight = FontWeight.SemiBold)
                 }
                 Button(
@@ -970,7 +951,7 @@ fun CustomTimePickerDialog(
                         containerColor = c.accent,
                         contentColor = c.onAccent
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
                     modifier = Modifier.weight(1.3f)
                 ) {
                     Text("Set ${formatExactTime(hour24, minute)}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -981,12 +962,7 @@ fun CustomTimePickerDialog(
 }
 
 @Composable
-private fun TimeStepperColumn(
-    value: String,
-    label: String,
-    onUp: () -> Unit,
-    onDown: () -> Unit
-) {
+private fun TimeStepperColumn(value: String, label: String, onUp: () -> Unit, onDown: () -> Unit) {
     val c = SpoolPaletteCurrent
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -1006,16 +982,10 @@ private fun TimeStepperColumn(
                 .width(68.dp)
                 .height(64.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(c.pillActive)
-                .border(1.dp, c.accent.copy(alpha = 0.4f), RoundedCornerShape(18.dp)),
+                .background(c.pillActive),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = value,
-                color = c.text,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            Text(value, color = c.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(6.dp))
         Box(
@@ -1046,12 +1016,7 @@ private fun AmPmChip(label: String, active: Boolean, onClick: () -> Unit) {
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = if (active) c.onAccent else c.muted,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
+        Text(label, color = if (active) c.onAccent else c.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -1060,9 +1025,8 @@ private fun QuickDeltaPill(icon: ImageVector, label: String, onClick: () -> Unit
     val c = SpoolPaletteCurrent
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CircleShape)
             .background(c.surface2)
-            .border(1.dp, c.line, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1073,9 +1037,6 @@ private fun QuickDeltaPill(icon: ImageVector, label: String, onClick: () -> Unit
     }
 }
 
-/**
- * Visual 4-option Theme Mode selector with mini live previews.
- */
 @Composable
 fun ThemeSelectorRow(
     selected: ThemeMode,
@@ -1088,27 +1049,27 @@ fun ThemeSelectorRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         listOf(
-            Triple(ThemeMode.DARK, Color(0xFF0A0B10), Color(0xFF7080FF)),
-            Triple(ThemeMode.LIGHT, Color(0xFFF4F6FA), Color(0xFF4B58E8)),
-            Triple(ThemeMode.AMOLED, Color(0xFF000000), Color(0xFF7B8AFF)),
+            Triple(ThemeMode.DARK, Color(0xFF0B141A), Color(0xFF25D366)),
+            Triple(ThemeMode.LIGHT, Color(0xFFFFFFFF), Color(0xFF1DAA61)),
+            Triple(ThemeMode.AMOLED, Color(0xFF000000), Color(0xFF25D366)),
             Triple(ThemeMode.MATERIAL, Color(0xFF23302B), Color(0xFF81D8B3))
         ).forEach { (mode, previewBg, previewDot) ->
             val active = mode == selected
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(if (active) c.pillActive else c.surface2)
                     .border(
                         width = if (active) 1.5.dp else 1.dp,
-                        color = if (active) c.accent else c.line,
-                        shape = RoundedCornerShape(16.dp)
+                        color = if (active) c.accent else Color.Transparent,
+                        shape = RoundedCornerShape(14.dp)
                     )
                     .clickable {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelect(mode)
                     }
-                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                    .padding(vertical = 10.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
@@ -1116,21 +1077,16 @@ fun ThemeSelectorRow(
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(previewBg)
-                        .border(1.dp, previewDot.copy(alpha = 0.65f), CircleShape),
+                        .border(1.dp, previewDot.copy(alpha = 0.7f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(previewDot)
-                    )
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(previewDot))
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = mode.label,
                     color = if (active) c.accent else c.muted,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1
                 )
@@ -1152,9 +1108,9 @@ fun <T> ChoicePickerDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surface,
         titleContentColor = c.text,
-        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 options.forEach { (value, label) ->
                     val active = value == selected
                     Row(
@@ -1174,7 +1130,7 @@ fun <T> ChoicePickerDialog(
                             text = label,
                             color = if (active) c.accent else c.text,
                             fontSize = 14.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                         )
                         if (active) {
                             Icon(Icons.Rounded.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
@@ -1184,9 +1140,7 @@ fun <T> ChoicePickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = c.muted)
-            }
+            TextButton(onClick = onDismiss) { Text("Close", color = c.muted) }
         }
     )
 }

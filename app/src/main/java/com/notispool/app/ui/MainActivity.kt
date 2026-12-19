@@ -39,11 +39,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material3.Icon
@@ -57,9 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,7 +67,7 @@ import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.security.BiometricGate
 import com.notispool.app.service.KeepAliveService
 import com.notispool.app.service.NotiListenerService
-import com.notispool.app.ui.components.SpoolCapsuleDock
+import com.notispool.app.ui.components.SpoolBottomBar
 import com.notispool.app.ui.components.SpoolFilterRow
 import com.notispool.app.ui.components.SpoolHeader
 import com.notispool.app.ui.components.SpoolSearchField
@@ -117,9 +113,8 @@ class MainActivity : FragmentActivity() {
 
             NotispoolTheme(themeMode = settings.themeMode) {
                 val c = SpoolPaletteCurrent
-                val bgArgb = c.bg.toArgb()
 
-                LaunchedEffect(useDarkBars, bgArgb) {
+                LaunchedEffect(useDarkBars) {
                     val style = if (useDarkBars) {
                         SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                     } else {
@@ -144,7 +139,9 @@ class MainActivity : FragmentActivity() {
                 val deletedCount by viewModel.deletedCount.collectAsStateWithLifecycle()
                 val matchedCount by viewModel.matchedCount.collectAsStateWithLifecycle()
                 val mutedTodayCount by viewModel.mutedTodayCount.collectAsStateWithLifecycle()
-                val appRules by viewModel.appRules.collectAsStateWithLifecycle()
+                val allManagedApps by viewModel.allManagedApps.collectAsStateWithLifecycle()
+                val filteredApps by viewModel.filteredManagedApps.collectAsStateWithLifecycle()
+                val enabledAppsCount by viewModel.enabledAppsCount.collectAsStateWithLifecycle()
                 val topApps by viewModel.topApps.collectAsStateWithLifecycle()
                 val weeklyBars by viewModel.weeklyBars.collectAsStateWithLifecycle()
                 val watchKeywords by viewModel.watchKeywords.collectAsStateWithLifecycle()
@@ -213,142 +210,121 @@ class MainActivity : FragmentActivity() {
                             }
                         )
                     } else {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .statusBarsPadding()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                        ) {
+                            SpoolHeader(
+                                title = "Notispool",
+                                capturePaused = settings.capturePaused,
+                                onSearchClick = viewModel::toggleSearch,
+                                onMenuClick = viewModel::openSettings
+                            )
+
+                            AnimatedVisibility(
+                                visible = searchOpen,
+                                enter = expandVertically(tween(170)) + fadeIn(tween(140)),
+                                exit = shrinkVertically(tween(150)) + fadeOut(tween(110))
                             ) {
-                                val subtitle = when (tab) {
-                                    VaultTab.THREADS -> "${chats.size} threads"
-                                    VaultTab.FEED -> appFilter?.appLabel ?: "$todayCount today"
-                                    VaultTab.APPS -> "${appRules.size} apps tracked"
-                                    VaultTab.DIGEST -> "Insights & rules"
-                                }
-                                SpoolHeader(
-                                    title = "Notispool",
-                                    subtitle = subtitle,
-                                    capturePaused = settings.capturePaused,
-                                    onSearchClick = viewModel::toggleSearch,
-                                    onSettingsClick = viewModel::openSettings
+                                SpoolSearchField(
+                                    query = query,
+                                    placeholder = if (tab == VaultTab.APPS) "Search phone apps..." else "Search...",
+                                    onQueryChange = viewModel::updateQuery,
+                                    onClear = viewModel::clearQuery
                                 )
+                            }
 
-                                AnimatedVisibility(
-                                    visible = searchOpen,
-                                    enter = expandVertically(tween(180)) + fadeIn(tween(150)),
-                                    exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
-                                ) {
-                                    SpoolSearchField(
-                                        query = query,
-                                        placeholder = if (tab == VaultTab.APPS) "Search apps..." else "Search senders, apps, keywords...",
-                                        onQueryChange = viewModel::updateQuery,
-                                        onClear = viewModel::clearQuery
+                            AnimatedVisibility(
+                                visible = tab == VaultTab.THREADS || tab == VaultTab.FEED,
+                                enter = expandVertically(tween(150)) + fadeIn(tween(130)),
+                                exit = shrinkVertically(tween(130)) + fadeOut(tween(100))
+                            ) {
+                                SpoolFilterRow(
+                                    selected = filter,
+                                    activeAppLabel = appFilter?.appLabel,
+                                    onClearApp = viewModel::clearAppFilter,
+                                    onSelect = viewModel::selectFilter
+                                )
+                            }
+
+                            AnimatedContent(
+                                targetState = tab,
+                                transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(130)) },
+                                label = "tabSwitch",
+                                modifier = Modifier.weight(1f)
+                            ) { currentTab ->
+                                when (currentTab) {
+                                    VaultTab.THREADS -> ChatsScreen(
+                                        chats = chats,
+                                        enabledAppsCount = enabledAppsCount,
+                                        todayCount = todayCount,
+                                        permEnabled = permEnabled,
+                                        listenerConnected = listenerConnected,
+                                        onEnableClick = ::openListenerSettings,
+                                        onChooseApps = { viewModel.selectTab(VaultTab.APPS) },
+                                        onOpenFeed = { viewModel.selectTab(VaultTab.FEED) },
+                                        onOpenLogs = viewModel::openLogs,
+                                        onOpenThread = viewModel::openThread
                                     )
-                                }
 
-                                AnimatedVisibility(
-                                    visible = tab == VaultTab.THREADS || tab == VaultTab.FEED,
-                                    enter = expandVertically(tween(160)) + fadeIn(tween(140)),
-                                    exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
-                                ) {
-                                    SpoolFilterRow(
-                                        selected = filter,
-                                        activeAppLabel = appFilter?.appLabel,
-                                        onClearApp = viewModel::clearAppFilter,
-                                        onSelect = viewModel::selectFilter
+                                    VaultTab.FEED -> FeedScreen(
+                                        items = feed,
+                                        onToggleStar = viewModel::toggleStar,
+                                        onCopyText = { copyText("Notification", it, "Copied") },
+                                        onDeleteItem = viewModel::deleteNotification
                                     )
-                                }
 
-                                AnimatedContent(
-                                    targetState = tab,
-                                    transitionSpec = { fadeIn(tween(190)) togetherWith fadeOut(tween(140)) },
-                                    label = "tabSwitch",
-                                    modifier = Modifier.weight(1f)
-                                ) { currentTab ->
-                                    when (currentTab) {
-                                        VaultTab.THREADS -> ChatsScreen(
-                                            chats = chats,
-                                            todayCount = todayCount,
-                                            deletedCount = deletedCount,
-                                            mutedCount = mutedTodayCount,
-                                            permEnabled = permEnabled,
-                                            listenerConnected = listenerConnected,
-                                            onEnableClick = ::openListenerSettings,
-                                            onOpenFeed = { viewModel.selectTab(VaultTab.FEED) },
-                                            onOpenLogs = viewModel::openLogs,
-                                            onOpenThread = viewModel::openThread
-                                        )
+                                    VaultTab.APPS -> AppsScreen(
+                                        apps = filteredApps,
+                                        enabledCount = enabledAppsCount,
+                                        totalInstalled = allManagedApps.size,
+                                        onOpenAppHistory = viewModel::openAppHistory,
+                                        onToggleSave = viewModel::toggleAppSaveEnabled,
+                                        onToggleMute = { pkg, label, muted ->
+                                            viewModel.toggleAppDigestMuted(pkg, label, muted)
+                                            if (muted) requestPostNotifIfNeeded()
+                                        },
+                                        onToggleDismiss = viewModel::toggleAppDismissFromShade,
+                                        onTurnAllOff = {
+                                            viewModel.turnAllAppsOff()
+                                            Toast.makeText(this@MainActivity, "All apps turned off", Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
 
-                                        VaultTab.FEED -> FeedScreen(
-                                            items = feed,
-                                            onToggleStar = viewModel::toggleStar,
-                                            onCopyText = { copyText("Notification", it, "Copied") },
-                                            onDeleteItem = viewModel::deleteNotification
-                                        )
-
-                                        VaultTab.APPS -> AppsScreen(
-                                            apps = appRules,
-                                            onOpenAppHistory = viewModel::openAppHistory,
-                                            onToggleSave = viewModel::toggleAppSaveEnabled,
-                                            onToggleMute = { pkg, muted ->
-                                                viewModel.toggleAppDigestMuted(pkg, muted)
-                                                if (muted) requestPostNotifIfNeeded()
-                                            },
-                                            onToggleDismiss = viewModel::toggleAppDismissFromShade
-                                        )
-
-                                        VaultTab.DIGEST -> DigestScreen(
-                                            todayCount = todayCount,
-                                            deletedCount = deletedCount,
-                                            mutedTodayCount = mutedTodayCount,
-                                            matchedCount = matchedCount,
-                                            weeklyBars = weeklyBars,
-                                            topApps = topApps,
-                                            keywords = watchKeywords,
-                                            settings = settings,
-                                            onSetDigestTime = { h, m ->
-                                                viewModel.setDigestTime(h, m)
-                                                requestPostNotifIfNeeded()
-                                            },
-                                            onAddKeyword = { kw ->
-                                                viewModel.addWatchKeyword(kw)
-                                                requestPostNotifIfNeeded()
-                                            },
-                                            onRemoveKeyword = viewModel::removeWatchKeyword,
-                                            onOpenAppHistory = viewModel::openAppHistory
-                                        )
-                                    }
+                                    VaultTab.DIGEST -> DigestScreen(
+                                        todayCount = todayCount,
+                                        deletedCount = deletedCount,
+                                        mutedTodayCount = mutedTodayCount,
+                                        matchedCount = matchedCount,
+                                        weeklyBars = weeklyBars,
+                                        topApps = topApps,
+                                        keywords = watchKeywords,
+                                        settings = settings,
+                                        onSetDigestTime = { h, m ->
+                                            viewModel.setDigestTime(h, m)
+                                            requestPostNotifIfNeeded()
+                                        },
+                                        onAddKeyword = { kw ->
+                                            viewModel.addWatchKeyword(kw)
+                                            requestPostNotifIfNeeded()
+                                        },
+                                        onRemoveKeyword = viewModel::removeWatchKeyword,
+                                        onOpenAppHistory = viewModel::openAppHistory
+                                    )
                                 }
                             }
 
-                            // Soft bottom fade scrim beneath floating capsule dock
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .height(96.dp)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.Transparent,
-                                                c.bg.copy(alpha = 0.85f),
-                                                c.bg
-                                            )
-                                        )
-                                    )
-                            )
-
-                            SpoolCapsuleDock(
+                            SpoolBottomBar(
                                 selected = tab,
                                 deletedBadge = deletedCount,
-                                appsCountBadge = appRules.size,
+                                enabledAppsBadge = enabledAppsCount,
                                 mutedBadge = mutedTodayCount,
-                                onSelect = viewModel::selectTab,
-                                modifier = Modifier.align(Alignment.BottomCenter)
+                                onSelect = viewModel::selectTab
                             )
                         }
 
-                        // Slide-over Spool Timeline Thread Overlay
+                        // Slide-over Thread Overlay
                         AnimatedVisibility(
                             visible = openThread != null,
                             enter = slideInHorizontally(tween(220)) { it / 3 } + fadeIn(tween(170)),
@@ -438,7 +414,7 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
-                        // Slide-over Diagnostic Logs Overlay
+                        // Slide-over Logs Overlay
                         AnimatedVisibility(
                             visible = logsOpen,
                             enter = slideInHorizontally(tween(220)) { it / 3 } + fadeIn(tween(170)),
@@ -492,6 +468,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        viewModel.refreshInstalledApps()
         refreshListenerState()
     }
 
@@ -609,10 +586,10 @@ private fun LockOverlay(onUnlock: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(80.dp)
-                .clip(RoundedCornerShape(26.dp))
+                .size(78.dp)
+                .clip(CircleShape)
                 .background(c.pillActive)
-                .border(1.5.dp, c.accent.copy(alpha = 0.45f), RoundedCornerShape(26.dp)),
+                .border(1.5.dp, c.accent.copy(alpha = 0.45f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -623,7 +600,7 @@ private fun LockOverlay(onUnlock: () -> Unit) {
             )
         }
         Spacer(Modifier.height(16.dp))
-        Text("Notispool locked", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Notispool locked", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Text("Tap to unlock with fingerprint", color = c.muted, fontSize = 13.sp)
     }

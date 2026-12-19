@@ -10,8 +10,10 @@ import com.notispool.app.data.db.ThreadSummary
 import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
+import com.notispool.app.data.repo.InstalledAppInfo
 import com.notispool.app.service.KeepAliveService
 import com.notispool.app.ui.screens.DayBarStat
+import com.notispool.app.ui.screens.ManagedAppItem
 import com.notispool.app.widget.NotispoolWidgetProvider
 import com.notispool.app.worker.WorkScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,6 +78,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _settingsOpen = MutableStateFlow(false)
     val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
 
+    private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
+
+    init {
+        refreshInstalledApps()
+    }
+
+    fun refreshInstalledApps() {
+        viewModelScope.launch {
+            _installedApps.value = repo.loadInstalledApps()
+        }
+    }
+
     val totalCount: StateFlow<Int> = repo.observeTotalCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
@@ -91,8 +105,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mutedTodayCount: StateFlow<Int> = repo.observeMutedTodayCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val appRules: StateFlow<List<AppRuleCount>> = combine(
-        repo.observeAppRules(),
+    /**
+     * Merges ALL launchable installed apps on the device with Room rules.
+     * Any app without an explicit rule defaults to saveEnabled = false (OFF).
+     */
+    val allManagedApps: StateFlow<List<ManagedAppItem>> = combine(
+        _installedApps,
+        repo.observeAppRules()
+    ) { installed, rules ->
+        val rulesByPkg = rules.associateBy { it.packageName }
+        val merged = linkedMapOf<String, ManagedAppItem>()
+
+        for (info in installed) {
+            val rule = rulesByPkg[info.packageName]
+            merged[info.packageName] = ManagedAppItem(
+                packageName = info.packageName,
+                appLabel = info.label,
+                saveEnabled = rule?.saveEnabled ?: false,
+                digestMuted = rule?.digestMuted ?: false,
+                dismissFromShade = rule?.dismissFromShade ?: false,
+                todayCount = rule?.todayCount ?: 0,
+                totalCount = rule?.totalCount ?: 0,
+                deletedCount = rule?.deletedCount ?: 0
+            )
+        }
+
+        // Keep any previously tracked package (e.g. non-launcher system app or uninstalled app with history).
+        for (rule in rules) {
+            if (rule.packageName !in merged && (rule.totalCount > 0 || rule.saveEnabled)) {
+                merged[rule.packageName] = ManagedAppItem(
+                    packageName = rule.packageName,
+                    appLabel = rule.appLabel,
+                    saveEnabled = rule.saveEnabled,
+                    digestMuted = rule.digestMuted,
+                    dismissFromShade = rule.dismissFromShade,
+                    todayCount = rule.todayCount,
+                    totalCount = rule.totalCount,
+                    deletedCount = rule.deletedCount
+                )
+            }
+        }
+
+        merged.values.toList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val filteredManagedApps: StateFlow<List<ManagedAppItem>> = combine(
+        allManagedApps,
         _query
     ) { list, q ->
         val needle = q.trim().lowercase()
@@ -101,6 +159,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.appLabel.lowercase().contains(needle) || it.packageName.lowercase().contains(needle)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val enabledAppsCount: StateFlow<Int> = allManagedApps
+        .map { list -> list.count { it.saveEnabled } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val topApps: StateFlow<List<AppRuleCount>> = repo.observeAppRules()
         .map { list -> list.filter { it.todayCount > 0 }.sortedByDescending { it.todayCount }.take(5) }
@@ -176,7 +238,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectFilter(newFilter: VaultFilter) {
         _filter.value = newFilter
-        // Matched watch keywords can span non-chat apps, so jump to Feed if tapped from Threads.
         if (newFilter == VaultFilter.WATCHED && _tab.value == VaultTab.THREADS) {
             _tab.value = VaultTab.FEED
         }
@@ -262,19 +323,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleAppSaveEnabled(packageName: String, enabled: Boolean) {
-        viewModelScope.launch { repo.setAppSaveEnabled(packageName, enabled) }
+    fun toggleAppSaveEnabled(packageName: String, appLabel: String, enabled: Boolean) {
+        viewModelScope.launch { repo.setAppSaveEnabled(packageName, appLabel, enabled) }
     }
 
-    fun toggleAppDigestMuted(packageName: String, muted: Boolean) {
+    fun toggleAppDigestMuted(packageName: String, appLabel: String, muted: Boolean) {
         viewModelScope.launch {
-            repo.setAppDigestMuted(packageName, muted)
+            repo.setAppDigestMuted(packageName, appLabel, muted)
             syncSurfaces()
         }
     }
 
-    fun toggleAppDismissFromShade(packageName: String, dismiss: Boolean) {
-        viewModelScope.launch { repo.setAppDismissFromShade(packageName, dismiss) }
+    fun toggleAppDismissFromShade(packageName: String, appLabel: String, dismiss: Boolean) {
+        viewModelScope.launch { repo.setAppDismissFromShade(packageName, appLabel, dismiss) }
+    }
+
+    fun turnAllAppsOff() {
+        viewModelScope.launch {
+            val enabled = allManagedApps.value.filter { it.saveEnabled }
+                .map { InstalledAppInfo(it.packageName, it.appLabel) }
+            if (enabled.isNotEmpty()) {
+                repo.setAllAppsSaveEnabled(enabled, false)
+            }
+        }
     }
 
     fun addWatchKeyword(raw: String) {
@@ -388,16 +459,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             countsByDay[key] = (countsByDay[key] ?: 0) + 1
         }
         return (6 downTo 0).map { daysAgo ->
-            val cal = Calendar.getInstance().apply {
-                add(Calendar.DAY_OF_YEAR, -daysAgo)
-            }
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -daysAgo) }
             val key = dayKeyFmt.format(cal.time)
             val label = if (daysAgo == 0) "Today" else dayLabelFmt.format(cal.time).take(3)
-            DayBarStat(
-                label = label,
-                count = countsByDay[key] ?: 0,
-                isToday = daysAgo == 0
-            )
+            DayBarStat(label = label, count = countsByDay[key] ?: 0, isToday = daysAgo == 0)
         }
     }
 }

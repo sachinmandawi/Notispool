@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:letterSpacing="0.08"
         android:text="NOTISPOOL"
-        android:textColor="#6C7BFF"
+        android:textColor="#25D366"
         android:textSize="10sp"
         android:textStyle="bold" />
 

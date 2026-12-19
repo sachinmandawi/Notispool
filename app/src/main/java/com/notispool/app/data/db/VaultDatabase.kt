@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppRuleEntity::class,
         WatchKeywordEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class VaultDatabase : RoomDatabase() {
@@ -33,6 +33,13 @@ abstract class VaultDatabase : RoomDatabase() {
             }
         }
 
+        // Switch existing auto-enabled rules to OFF so users explicitly opt in per app.
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE app_rules SET saveEnabled = 0")
+            }
+        }
+
         @Volatile
         private var instance: VaultDatabase? = null
 
@@ -43,7 +50,7 @@ abstract class VaultDatabase : RoomDatabase() {
                     VaultDatabase::class.java,
                     "notispool_vault.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

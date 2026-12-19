@@ -100,7 +100,7 @@ class NotiListenerService : NotificationListenerService() {
                 try {
                     val rule = repo.getOrCreateRule(pkg, appLabel, postTime)
                     if (!rule.saveEnabled) {
-                        SpoolLogger.i("Rule", "SKIP [save_disabled] $appLabel")
+                        SpoolLogger.i("Rule", "SKIP [disabled] $appLabel")
                         return@launch
                     }
 

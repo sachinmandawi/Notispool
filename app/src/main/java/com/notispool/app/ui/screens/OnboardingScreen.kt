@@ -1,7 +1,6 @@
 package com.notispool.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -54,31 +54,31 @@ fun OnboardingScreen(
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column {
-            Spacer(Modifier.height(26.dp))
-            SpoolEmblem(size = 60.dp)
+            Spacer(Modifier.height(28.dp))
+            SpoolEmblem(size = 58.dp)
             Spacer(Modifier.height(22.dp))
             Text(
                 text = "Notispool",
                 color = c.text,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-1).sp
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Private notification archive & digest.",
+                text = "Clean offline notification history.",
                 color = c.muted,
                 fontSize = 15.sp
             )
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(28.dp))
 
-            DisclosureCard(Icons.Rounded.NotificationsActive, c.accent, "Notification Access", "Reads alerts locally to spool history.")
-            Spacer(Modifier.height(10.dp))
-            DisclosureCard(Icons.Rounded.DeleteOutline, c.coral, "Deleted Recovery", "Flags unsent messages before they vanish.")
-            Spacer(Modifier.height(10.dp))
-            DisclosureCard(Icons.Rounded.AutoAwesome, c.mint, "Smart Watch & Digest", "Mute noise, ping on keywords, track trends.")
-            Spacer(Modifier.height(10.dp))
-            DisclosureCard(Icons.Rounded.Shield, c.cyan, "100% Offline Vault", "No internet permission. OTPs stay hidden on Android 15+.")
+            DisclosureLine(Icons.Rounded.NotificationsActive, c.accent, "Notification Access", "Reads alerts locally only when enabled.")
+            Spacer(Modifier.height(16.dp))
+            DisclosureLine(Icons.Rounded.ToggleOn, c.cyan, "Manual Control", "All apps start OFF — you choose which to save.")
+            Spacer(Modifier.height(16.dp))
+            DisclosureLine(Icons.Rounded.DeleteOutline, c.coral, "Deleted Recovery", "Keeps unsent chat messages readable.")
+            Spacer(Modifier.height(16.dp))
+            DisclosureLine(Icons.Rounded.Lock, c.amber, "100% Offline", "No internet permission. OTPs stay hidden on Android 15+.")
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -86,8 +86,8 @@ fun OnboardingScreen(
                 onClick = onAgreeAndEnable,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(18.dp),
+                    .height(52.dp),
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = c.accent,
                     contentColor = c.onAccent
@@ -97,37 +97,29 @@ fun OnboardingScreen(
             }
             Spacer(Modifier.height(4.dp))
             TextButton(onClick = onSkip) {
-                Text("Continue without access", color = c.muted, fontSize = 13.sp)
+                Text("Not now", color = c.muted, fontSize = 13.5.sp)
             }
         }
     }
 }
 
 @Composable
-private fun DisclosureCard(icon: ImageVector, tint: Color, title: String, subtitle: String) {
+private fun DisclosureLine(icon: ImageVector, tint: Color, title: String, subtitle: String) {
     val c = SpoolPaletteCurrent
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(c.surface)
-            .border(1.dp, c.line, RoundedCornerShape(18.dp))
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(tint.copy(alpha = 0.14f)),
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(tint.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column {
-            Text(title, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = c.muted, fontSize = 12.sp)
+            Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = c.muted, fontSize = 12.5.sp)
         }
     }
 }

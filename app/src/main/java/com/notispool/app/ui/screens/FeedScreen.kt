@@ -2,7 +2,6 @@ package com.notispool.app.ui.screens
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,14 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material.icons.rounded.Stream
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,10 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.NotificationEntity
-import com.notispool.app.ui.components.AppIconTile
-import com.notispool.app.ui.components.CategoryBadge
+import com.notispool.app.ui.components.AppIconCircle
+import com.notispool.app.ui.components.CategoryDotTag
 import com.notispool.app.ui.components.SpoolEmptyState
-import com.notispool.app.ui.components.SpoolTagPill
 import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.components.formatDayHeader
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
@@ -71,14 +70,14 @@ fun FeedScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
     ) {
         if (items.isEmpty()) {
             item {
                 SpoolEmptyState(
-                    icon = Icons.Rounded.Stream,
-                    title = "No matching notifications"
+                    icon = Icons.Rounded.NotificationsNone,
+                    title = "No notifications here",
+                    subtitle = "Enable apps from the Apps tab to start saving."
                 )
             }
         } else {
@@ -86,41 +85,36 @@ fun FeedScreen(
                 item(key = "hdr_$dayLabel") {
                     Text(
                         text = dayLabel,
-                        color = c.dim,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
+                        color = c.muted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 4.dp)
                     )
                 }
                 items(dayItems, key = { it.id }) { item ->
                     val expanded = expandedId == item.id
-                    val stroke = when {
-                        item.isMatched -> c.amber.copy(alpha = 0.5f)
-                        item.isDeleted -> c.coral.copy(alpha = 0.45f)
-                        expanded -> c.accent.copy(alpha = 0.5f)
-                        else -> c.line
-                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(c.surface)
-                            .border(1.dp, stroke, RoundedCornerShape(18.dp))
+                            .background(if (expanded) c.surface else Color.Transparent)
                             .animateContentSize()
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 expandedId = if (expanded) null else item.id
                             }
-                            .padding(12.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppIconTile(
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppIconCircle(
                                 packageName = item.packageName,
                                 label = item.appLabel,
-                                size = 42.dp
+                                size = 46.dp
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -130,8 +124,8 @@ fun FeedScreen(
                                     Text(
                                         text = item.title,
                                         color = c.text,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -139,34 +133,61 @@ fun FeedScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = formatCompactTime(context, item.postedAt),
-                                        color = if (item.isDeleted) c.coral else c.dim,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        color = if (item.isDeleted) c.coral else c.muted,
+                                        fontSize = 11.5.sp
                                     )
                                 }
                                 Spacer(Modifier.height(3.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (item.isDeleted) {
-                                        Icon(Icons.Rounded.Block, contentDescription = null, tint = c.coral, modifier = Modifier.size(12.dp))
-                                        Spacer(Modifier.width(4.dp))
+                                        Icon(Icons.Rounded.Block, contentDescription = null, tint = c.coral, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(5.dp))
                                     }
                                     Text(
                                         text = item.text,
                                         color = if (expanded) c.text else c.muted,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.5.sp,
                                         maxLines = if (expanded) Int.MAX_VALUE else 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 if (item.isMatched || item.category == "finance" || item.category == "promo" || item.category == "social") {
-                                    Spacer(Modifier.height(6.dp))
+                                    Spacer(Modifier.height(5.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        if (item.isMatched) SpoolTagPill("WATCH", c.amber)
-                                        CategoryBadge(item.category)
+                                        if (item.isMatched) {
+                                            Text(
+                                                text = "Watch",
+                                                color = c.amber,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(c.amber.copy(alpha = 0.14f))
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        CategoryDotTag(item.category)
+                                    }
+                                }
+                                if (expanded) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(item.appLabel, color = c.dim, fontSize = 11.5.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MiniPill(Icons.Rounded.ContentCopy, "Copy", c.accent) { onCopyText(item.text) }
+                                            MiniPill(Icons.Rounded.DeleteOutline, "Delete", c.coral) {
+                                                expandedId = null
+                                                onDeleteItem(item.id)
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(8.dp))
                             Icon(
                                 imageVector = if (item.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                                 contentDescription = "Star",
@@ -179,26 +200,11 @@ fun FeedScreen(
                                     }
                             )
                         }
-
-                        if (expanded) {
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(item.appLabel, color = c.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FeedActionChip(Icons.Rounded.ContentCopy, "Copy", c.accent) {
-                                        onCopyText(item.text)
-                                    }
-                                    FeedActionChip(Icons.Rounded.DeleteOutline, "Delete", c.coral) {
-                                        expandedId = null
-                                        onDeleteItem(item.id)
-                                    }
-                                }
-                            }
-                        }
+                        HorizontalDivider(
+                            color = c.lineSoft,
+                            thickness = 0.7.dp,
+                            modifier = Modifier.padding(start = 76.dp)
+                        )
                     }
                 }
             }
@@ -207,17 +213,17 @@ fun FeedScreen(
 }
 
 @Composable
-private fun FeedActionChip(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+private fun MiniPill(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CircleShape)
             .background(tint.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(4.dp))
-        Text(label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = tint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }

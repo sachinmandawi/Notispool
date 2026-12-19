@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 data class AppRuleEntity(
     @PrimaryKey val packageName: String,
     val appLabel: String,
-    val saveEnabled: Boolean = true,
+    val saveEnabled: Boolean = false,
     val digestMuted: Boolean = false,
     val dismissFromShade: Boolean = false,
     val lastSeenAt: Long = System.currentTimeMillis()
