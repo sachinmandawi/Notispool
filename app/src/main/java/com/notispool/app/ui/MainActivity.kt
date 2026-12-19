@@ -63,6 +63,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.notispool.app.BuildConfig
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.security.BiometricGate
 import com.notispool.app.service.KeepAliveService
@@ -83,6 +84,7 @@ import com.notispool.app.ui.screens.ThreadScreen
 import com.notispool.app.ui.theme.NotispoolTheme
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import com.notispool.app.util.SpoolLogger
+import com.notispool.app.util.UpdateChecker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -508,6 +510,7 @@ class MainActivity : FragmentActivity() {
                                 permEnabled = permEnabled,
                                 listenerConnected = listenerConnected,
                                 notifPermGranted = notifPermGranted,
+                                logsOpen = logsOpen,
                                 totalSaved = totalCount,
                                 excludedContacts = excludedContacts,
                                 watchKeywords = watchKeywords,
@@ -598,7 +601,13 @@ class MainActivity : FragmentActivity() {
                                 onOpenAutostart = ::openAutostartSettings,
                                 onOpenBatterySettings = ::openBatterySettings,
                                 onOpenNotificationSettings = ::openAppNotificationSettings,
-                                onOpenLogs = viewModel::openLogs
+                                onOpenLogs = viewModel::openLogs,
+                                onOpenUrl = ::openBrowserUrl,
+                                onReportBug = { openBugReport(listenerConnected) },
+                                onShareApp = ::shareApp,
+                                onCopyDonation = { label, value ->
+                                    copyText(label, value, "Copied $label: $value")
+                                }
                             )
                         }
 
@@ -758,6 +767,37 @@ class MainActivity : FragmentActivity() {
             data = Uri.fromParts("package", packageName, null)
         }
         startActivity(intent)
+    }
+
+    private fun openBrowserUrl(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(this, "Cannot open link", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openBugReport(listenerConnected: Boolean) {
+        val url = UpdateChecker.buildBugReportUrl(
+            versionName = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            model = Build.MODEL.orEmpty(),
+            sdkInt = Build.VERSION.SDK_INT,
+            androidRelease = Build.VERSION.RELEASE.orEmpty(),
+            permEnabled = permEnabled,
+            listenerConnected = listenerConnected
+        )
+        openBrowserUrl(url)
+    }
+
+    private fun shareApp() {
+        val text = "Check out Notispool — private local notification & deleted message vault:\n${UpdateChecker.GITHUB_REPO_URL}"
+        runCatching {
+            sharePlainText("Notispool", text, "Share Notispool")
+        }.onFailure {
+            Toast.makeText(this, "Unable to share", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openAppNotificationSettings() {

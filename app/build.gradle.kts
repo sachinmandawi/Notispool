@@ -13,8 +13,8 @@ android {
         applicationId = "com.notispool.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "2.7.1"
+        versionCode = 20
+        versionName = "2.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -1,10 +1,22 @@
 package com.notispool.app.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,15 +32,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -36,27 +56,37 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,7 +102,6 @@ import com.notispool.app.ui.components.ChoicePickerDialog
 import com.notispool.app.ui.components.CustomTimePickerDialog
 import com.notispool.app.ui.components.SpoolConfirmDialog
 import com.notispool.app.ui.components.SpoolDialog
-import com.notispool.app.ui.components.SpoolDialogActionRow
 import com.notispool.app.ui.components.SpoolEmblem
 import com.notispool.app.ui.components.SpoolSwitch
 import com.notispool.app.ui.components.TermFilterEditor
@@ -80,12 +109,24 @@ import com.notispool.app.ui.components.ThemeSelectorRow
 import com.notispool.app.ui.components.consumeOverlayTouches
 import com.notispool.app.ui.components.formatExactTime
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.util.UpdateChecker
+import com.notispool.app.util.UpdateOutcome
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class SettingsPage(val title: String) {
+    MAIN("Settings"),
+    BACKUP_DATA("Backup & Data"),
+    SYSTEM_LOGS("System & Logs"),
+    DONATE("Donate")
+}
 
 @Composable
 fun SettingsScreen(
     permEnabled: Boolean,
     listenerConnected: Boolean,
     notifPermGranted: Boolean,
+    logsOpen: Boolean,
     totalSaved: Int,
     excludedContacts: List<ThreadRuleEntity>,
     watchKeywords: List<WatchKeywordEntity>,
@@ -114,18 +155,32 @@ fun SettingsScreen(
     onOpenAutostart: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
-    onOpenLogs: () -> Unit
+    onOpenLogs: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onReportBug: () -> Unit,
+    onShareApp: () -> Unit,
+    onCopyDonation: (label: String, value: String) -> Unit
 ) {
     val c = SpoolPaletteCurrent
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    var activePage by remember { mutableStateOf(SettingsPage.MAIN) }
     var showRetentionPicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    var showOemSheet by remember { mutableStateOf(false) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var showImportDialog by remember { mutableStateOf(false) }
     var showExcludedDialog by remember { mutableStateOf(false) }
     var showWatchKeywordsDialog by remember { mutableStateOf(false) }
     var showIgnoredWordsDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<UpdateOutcome.Available?>(null) }
+    var showReleasesFallback by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = !logsOpen && activePage != SettingsPage.MAIN) {
+        activePage = SettingsPage.MAIN
+    }
 
     val (statusText, statusColor) = when {
         settings.capturePaused -> "Capture paused" to c.amber
@@ -149,142 +204,588 @@ fun SettingsScreen(
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = c.text)
+            IconButton(
+                onClick = {
+                    if (activePage == SettingsPage.MAIN) onBack() else activePage = SettingsPage.MAIN
+                }
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = c.text)
             }
             Spacer(Modifier.width(4.dp))
-            Text("Settings", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            Text(activePage.title, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
         HorizontalDivider(color = c.lineSoft, thickness = 1.dp)
 
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SpoolEmblem(size = 54.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Notispool", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(3.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(statusColor))
-                            Spacer(Modifier.width(7.dp))
-                            Text(statusText, color = statusColor, fontSize = 13.sp)
+        AnimatedContent(
+            targetState = activePage,
+            transitionSpec = {
+                val forward = targetState != SettingsPage.MAIN
+                if (forward) {
+                    (slideInHorizontally(tween(200)) { it / 4 } + fadeIn(tween(170))) togetherWith
+                        (slideOutHorizontally(tween(170)) { -it / 6 } + fadeOut(tween(130)))
+                } else {
+                    (slideInHorizontally(tween(200)) { -it / 6 } + fadeIn(tween(170))) togetherWith
+                        (slideOutHorizontally(tween(170)) { it / 4 } + fadeOut(tween(130)))
+                }
+            },
+            label = "settingsPage",
+            modifier = Modifier.weight(1f)
+        ) { page ->
+            when (page) {
+                SettingsPage.MAIN -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp)
+                    ) {
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SpoolEmblem(size = 52.dp)
+                                Spacer(Modifier.width(15.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Notispool", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(3.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(statusColor))
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(statusText, color = statusColor, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("APPEARANCE")
+                            CategoryGroupCard {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    ThemeSelectorRow(selected = settings.themeMode, onSelect = onSetThemeMode)
+                                }
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("CAPTURE & PRIVACY")
+                            CategoryGroupCard {
+                                SettingSwitchRow(
+                                    icon = Icons.Rounded.PauseCircleOutline,
+                                    iconTint = c.amber,
+                                    title = "Pause capture",
+                                    subtitle = "Stop recording temporarily",
+                                    checked = settings.capturePaused,
+                                    onChange = onTogglePause
+                                )
+                                GroupDivider()
+                                SettingSwitchRow(
+                                    icon = Icons.Rounded.Lock,
+                                    iconTint = c.cyan,
+                                    title = "App lock",
+                                    subtitle = "Unlock with fingerprint or PIN",
+                                    checked = settings.biometricLockEnabled,
+                                    onChange = onToggleBiometric
+                                )
+                                GroupDivider()
+                                SettingSwitchRow(
+                                    icon = Icons.Rounded.MarkChatUnread,
+                                    iconTint = c.accent,
+                                    title = "Icon badge count",
+                                    subtitle = if (!notifPermGranted) {
+                                        "Grant notification permission to show unread count"
+                                    } else {
+                                        "Show unread count on launcher"
+                                    },
+                                    checked = settings.launcherBadgeEnabled && notifPermGranted,
+                                    onChange = onToggleLauncherBadge
+                                )
+                                GroupDivider()
+                                SettingSwitchRow(
+                                    icon = Icons.Rounded.Shield,
+                                    iconTint = c.mint,
+                                    title = "Keep-alive guard",
+                                    subtitle = "Prevents HyperOS / OEM kills",
+                                    checked = settings.keepAliveEnabled,
+                                    onChange = onToggleKeepAlive
+                                )
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("KEYWORDS & SCHEDULE")
+                            CategoryGroupCard {
+                                SettingSwitchRow(
+                                    icon = Icons.Rounded.NotificationsActive,
+                                    iconTint = c.amber,
+                                    title = "Keyword alerts",
+                                    subtitle = "Ping instantly on matched keywords",
+                                    checked = settings.watchAlertsEnabled,
+                                    onChange = onToggleWatchAlerts
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Radar,
+                                    iconTint = c.accent,
+                                    title = "Watch keywords",
+                                    subtitle = formatTermsSummary(
+                                        terms = watchKeywords.map { it.keyword },
+                                        emptyLabel = "None added • Priority alert words"
+                                    ),
+                                    trailing = { ChevronTrailing() },
+                                    onClick = { showWatchKeywordsDialog = true }
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Block,
+                                    iconTint = c.coral,
+                                    title = "Ignored words",
+                                    subtitle = formatTermsSummary(
+                                        terms = ignoredWords.map { it.word },
+                                        emptyLabel = "None skipped • Block spam words"
+                                    ),
+                                    trailing = { ChevronTrailing() },
+                                    onClick = { showIgnoredWordsDialog = true }
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.PersonOff,
+                                    iconTint = c.coral,
+                                    title = "Excluded contacts",
+                                    subtitle = if (excludedContacts.isEmpty()) "None excluded" else "${excludedContacts.size} blocked from saving",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = { showExcludedDialog = true }
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Schedule,
+                                    iconTint = c.cyan,
+                                    title = "Summary time",
+                                    subtitle = "Daily digest schedule",
+                                    trailing = {
+                                        Text(
+                                            text = formatExactTime(settings.digestHour, settings.digestMinute),
+                                            color = c.accent,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(c.pillActive)
+                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    },
+                                    onClick = { showTimePicker = true }
+                                )
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("VAULT & SYSTEM")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Storage,
+                                    iconTint = c.cyan,
+                                    title = "Backup & Data",
+                                    subtitle = "Export, import, auto-clean & reset",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = { activePage = SettingsPage.BACKUP_DATA }
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Tune,
+                                    iconTint = c.mint,
+                                    title = "System & Logs",
+                                    subtitle = "Autostart, battery & diagnostic logs",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = { activePage = SettingsPage.SYSTEM_LOGS }
+                                )
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("SUPPORT & LINKS")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Favorite,
+                                    iconTint = c.coral,
+                                    title = "Donate",
+                                    subtitle = "UPI & Binance Pay • Tap to copy",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = { activePage = SettingsPage.DONATE }
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.SystemUpdate,
+                                    iconTint = c.cyan,
+                                    title = "Check for Updates",
+                                    subtitle = "Check GitHub releases",
+                                    trailing = {
+                                        if (checkingUpdate) {
+                                            CircularProgressIndicator(
+                                                color = c.accent,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "v${BuildConfig.VERSION_NAME}",
+                                                color = c.muted,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        if (checkingUpdate) return@SettingActionRow
+                                        checkingUpdate = true
+                                        scope.launch {
+                                            val outcome = UpdateChecker.checkForUpdates(BuildConfig.VERSION_NAME)
+                                            checkingUpdate = false
+                                            when (outcome) {
+                                                is UpdateOutcome.Available -> availableUpdate = outcome
+                                                is UpdateOutcome.UpToDate -> {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Notispool v${outcome.version} is up to date",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                                UpdateOutcome.NoPublicRelease -> showReleasesFallback = true
+                                                is UpdateOutcome.Error -> {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Update check failed: ${outcome.message}",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Code,
+                                    iconTint = c.accent,
+                                    title = "GitHub",
+                                    subtitle = "sachinmandawi/Notispool",
+                                    trailing = { ExternalTrailing() },
+                                    onClick = { onOpenUrl(UpdateChecker.GITHUB_REPO_URL) }
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.BugReport,
+                                    iconTint = c.amber,
+                                    title = "Report Bug",
+                                    subtitle = "Create a GitHub issue with device info",
+                                    trailing = { ExternalTrailing() },
+                                    onClick = onReportBug
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Share,
+                                    iconTint = c.violet,
+                                    title = "Share App",
+                                    subtitle = "Share Notispool with friends",
+                                    trailing = {
+                                        Icon(
+                                            Icons.Rounded.Share,
+                                            contentDescription = null,
+                                            tint = c.muted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    onClick = onShareApp
+                                )
+                            }
+                        }
+
+                        item {
+                            Spacer(Modifier.height(22.dp))
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("from", color = c.dim, fontSize = 11.sp)
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "SACHIN MANDAWI",
+                                    color = c.text.copy(alpha = 0.85f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "v${BuildConfig.VERSION_NAME} • Local vault • 0 trackers",
+                                    color = c.dim,
+                                    fontSize = 11.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
-                HorizontalDivider(color = c.lineSoft, thickness = 0.8.dp)
-            }
 
-            item {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    Text("Theme", color = c.muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(10.dp))
-                    ThemeSelectorRow(selected = settings.themeMode, onSelect = onSetThemeMode)
+                SettingsPage.BACKUP_DATA -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
+                    ) {
+                        item {
+                            CategoryLabel("RETENTION")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.DeleteSweep,
+                                    iconTint = c.cyan,
+                                    title = "Auto-clean",
+                                    subtitle = if (settings.retentionDays <= 0) "Never delete old alerts" else "Keep ${settings.retentionDays} days",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = { showRetentionPicker = true }
+                                )
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("EXPORT VAULT")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.FileUpload,
+                                    iconTint = c.accent,
+                                    title = "Save JSON backup (.json)",
+                                    subtitle = "Write full backup file to storage",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = onSaveJsonFile
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.FileUpload,
+                                    iconTint = c.cyan,
+                                    title = "Share as JSON text",
+                                    subtitle = "Structured backup for re-import",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = onExportJson
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.FileUpload,
+                                    iconTint = c.muted,
+                                    title = "Share as Readable TXT",
+                                    subtitle = "Human-readable log summary",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = onExportTxt
+                                )
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("IMPORT VAULT")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.FolderOpen,
+                                    iconTint = c.accent,
+                                    title = "Import from file (.json / .txt)",
+                                    subtitle = "Duplicates are skipped automatically",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = onImportFromFile
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.ContentPaste,
+                                    iconTint = c.cyan,
+                                    title = "Paste JSON from clipboard",
+                                    subtitle = "Restore copied vault JSON",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = onImportFromClipboard
+                                )
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("DANGER ZONE")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    iconTint = c.coral,
+                                    titleColor = c.coral,
+                                    title = "Clear history",
+                                    subtitle = "Delete all $totalSaved saved alerts from this device",
+                                    onClick = { showClearDialog = true }
+                                )
+                            }
+                        }
+                    }
                 }
-                HorizontalDivider(color = c.lineSoft, thickness = 0.8.dp)
-            }
 
-            item {
-                SettingSwitchItem(Icons.Rounded.PauseCircleOutline, "Pause capture", "Stop recording temporarily", settings.capturePaused, onTogglePause)
-            }
-            item {
-                SettingSwitchItem(Icons.Rounded.Lock, "App lock", "Unlock with fingerprint or PIN", settings.biometricLockEnabled, onToggleBiometric)
-            }
-            item {
-                SettingSwitchItem(
-                    Icons.Rounded.MarkChatUnread,
-                    "Icon badge count",
-                    if (!notifPermGranted) {
-                        "Grant notification permission to show unread count"
-                    } else {
-                        "Show unread count on launcher"
-                    },
-                    settings.launcherBadgeEnabled && notifPermGranted,
-                    onToggleLauncherBadge
-                )
-            }
-            item {
-                SettingSwitchItem(Icons.Rounded.NotificationsActive, "Keyword alerts", "Ping instantly on matched keywords", settings.watchAlertsEnabled, onToggleWatchAlerts)
-            }
-            item {
-                SettingSwitchItem(Icons.Rounded.Shield, "Keep-alive guard", "Prevents HyperOS / OEM kills", settings.keepAliveEnabled, onToggleKeepAlive)
-            }
+                SettingsPage.SYSTEM_LOGS -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
+                    ) {
+                        item {
+                            CategoryLabel("SERVICE STATUS")
+                            CategoryGroupCard {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    StatusChipCell(
+                                        label = "Access",
+                                        value = if (permEnabled) "ON" else "OFF",
+                                        color = if (permEnabled) c.accent else c.coral,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatusChipCell(
+                                        label = "Listener",
+                                        value = if (listenerConnected) "LIVE" else "WAIT",
+                                        color = if (listenerConnected) c.accent else c.amber,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatusChipCell(
+                                        label = "Badges",
+                                        value = if (notifPermGranted) "ON" else "OFF",
+                                        color = if (notifPermGranted) c.cyan else c.amber,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
 
-            item { HorizontalDivider(color = c.lineSoft, thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp)) }
+                        item {
+                            CategoryLabel("BACKGROUND RELIABILITY")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.PlayCircleOutline,
+                                    iconTint = c.accent,
+                                    title = "Autostart permission",
+                                    subtitle = "Required on Xiaomi, Vivo, Oppo & Realme",
+                                    trailing = { ExternalTrailing() },
+                                    onClick = onOpenAutostart
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.BatteryChargingFull,
+                                    iconTint = c.cyan,
+                                    title = "Battery: No restrictions",
+                                    subtitle = "Prevent OEM background kills",
+                                    trailing = { ExternalTrailing() },
+                                    onClick = onOpenBatterySettings
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.NotificationsActive,
+                                    iconTint = c.amber,
+                                    title = "App notifications & badges",
+                                    subtitle = "Channel & launcher badge permissions",
+                                    trailing = { ExternalTrailing() },
+                                    onClick = onOpenNotificationSettings
+                                )
+                            }
+                        }
 
-            item {
-                SettingRowItem(
-                    Icons.Rounded.Schedule,
-                    "Summary time",
-                    formatExactTime(settings.digestHour, settings.digestMinute)
-                ) { showTimePicker = true }
-            }
-            item {
-                SettingRowItem(
-                    Icons.Rounded.DeleteSweep,
-                    "Auto-clean",
-                    if (settings.retentionDays <= 0) "Never" else "Keep ${settings.retentionDays} days"
-                ) { showRetentionPicker = true }
-            }
-            item {
-                SettingRowItem(Icons.Rounded.Tune, "Background setup", "Autostart & battery") { showOemSheet = true }
-            }
-            item {
-                SettingRowItem(Icons.Rounded.FileUpload, "Export vault", "Save JSON file or share TXT") { showExportDialog = true }
-            }
-            item {
-                SettingRowItem(Icons.Rounded.FileDownload, "Import vault", "Restore from JSON or TXT backup") { showImportDialog = true }
-            }
-            item {
-                SettingRowItem(
-                    Icons.Rounded.Radar,
-                    "Watch keywords",
-                    formatTermsSummary(
-                        terms = watchKeywords.map { it.keyword },
-                        emptyLabel = "None added • Priority alert words"
-                    )
-                ) { showWatchKeywordsDialog = true }
-            }
-            item {
-                SettingRowItem(
-                    Icons.Rounded.Block,
-                    "Ignored words",
-                    formatTermsSummary(
-                        terms = ignoredWords.map { it.word },
-                        emptyLabel = "None skipped • Block spam words"
-                    )
-                ) { showIgnoredWordsDialog = true }
-            }
-            item {
-                SettingRowItem(
-                    Icons.Rounded.PersonOff,
-                    "Excluded contacts",
-                    if (excludedContacts.isEmpty()) "None excluded" else "${excludedContacts.size} blocked from saving"
-                ) { showExcludedDialog = true }
-            }
-            item {
-                SettingRowItem(Icons.Rounded.DeleteOutline, "Clear history", "Delete all saved alerts") { showClearDialog = true }
-            }
-            item {
-                SettingRowItem(Icons.Rounded.BugReport, "Diagnostic logs", "Events, skips & force rebind") { onOpenLogs() }
-            }
+                        item {
+                            CategoryLabel("TROUBLESHOOTING")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.BugReport,
+                                    iconTint = c.cyan,
+                                    title = "Diagnostic logs",
+                                    subtitle = "View events, skips & force rebind",
+                                    trailing = { ChevronTrailing() },
+                                    onClick = onOpenLogs
+                                )
+                            }
+                        }
+                    }
+                }
 
-            item {
-                Spacer(Modifier.height(24.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("from", color = c.dim, fontSize = 11.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Text("SACHIN MANDAWI", color = c.text.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text("v${BuildConfig.VERSION_NAME} • Offline • 0 trackers", color = c.dim, fontSize = 11.sp, textAlign = TextAlign.Center)
+                SettingsPage.DONATE -> {
+                    var copiedKey by remember { mutableStateOf<String?>(null) }
+                    LaunchedEffect(copiedKey) {
+                        if (copiedKey != null) {
+                            delay(1600L)
+                            copiedKey = null
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
+                    ) {
+                        item {
+                            CategoryGroupCard {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(c.coral.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Favorite,
+                                            contentDescription = null,
+                                            tint = c.coral,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column {
+                                        Text(
+                                            "Support Notispool",
+                                            color = c.text,
+                                            fontSize = 15.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            "Ad-free & local-first. Tap any ID below to copy.",
+                                            color = c.muted,
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 17.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("SUPPORT CHANNELS")
+                            CategoryGroupCard {
+                                DonationCopyRow(
+                                    icon = Icons.Rounded.Payments,
+                                    iconTint = c.accent,
+                                    title = "UPI • ${UpdateChecker.UPI_ID}",
+                                    subtitle = "Tap to copy UPI ID",
+                                    copied = copiedKey == "upi",
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        copiedKey = "upi"
+                                        onCopyDonation("UPI ID", UpdateChecker.UPI_ID)
+                                    }
+                                )
+                                GroupDivider()
+                                DonationCopyRow(
+                                    icon = Icons.Rounded.AccountBalanceWallet,
+                                    iconTint = c.amber,
+                                    title = "Binance • ${UpdateChecker.BINANCE_UID}",
+                                    subtitle = "Tap to copy Binance UID",
+                                    copied = copiedKey == "binance",
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        copiedKey = "binance"
+                                        onCopyDonation("Binance UID", UpdateChecker.BINANCE_UID)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -307,133 +808,6 @@ fun SettingsScreen(
             onSelect = onSetRetentionDays,
             onDismiss = { showRetentionPicker = false }
         )
-    }
-
-    if (showOemSheet) {
-        SpoolDialog(onDismissRequest = { showOemSheet = false }) {
-            Text(
-                text = "Background setup",
-                color = c.text,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 18.dp)
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Enable both on Xiaomi, Vivo, Oppo & Realme so background saving stays active.",
-                color = c.muted,
-                fontSize = 12.5.sp,
-                lineHeight = 17.sp,
-                modifier = Modifier.padding(horizontal = 18.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            SpoolDialogActionRow(Icons.Rounded.PlayCircleOutline, "Autostart permission", tint = c.text, iconTint = c.accent) {
-                showOemSheet = false
-                onOpenAutostart()
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            SpoolDialogActionRow(Icons.Rounded.BatteryChargingFull, "Battery: No restrictions", tint = c.text, iconTint = c.cyan) {
-                showOemSheet = false
-                onOpenBatterySettings()
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            SpoolDialogActionRow(Icons.Rounded.NotificationsActive, "App notifications & badges", tint = c.text, iconTint = c.amber) {
-                showOemSheet = false
-                onOpenNotificationSettings()
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = { showOemSheet = false }) {
-                    Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-
-    if (showExportDialog) {
-        SpoolDialog(onDismissRequest = { showExportDialog = false }) {
-            Text(
-                text = "Export vault",
-                color = c.text,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
-            )
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Save JSON backup (.json)", tint = c.text, iconTint = c.accent) {
-                showExportDialog = false
-                onSaveJsonFile()
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Share as JSON text", tint = c.text, iconTint = c.cyan) {
-                showExportDialog = false
-                onExportJson()
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Share as Readable TXT", tint = c.text, iconTint = c.muted) {
-                showExportDialog = false
-                onExportTxt()
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = { showExportDialog = false }) {
-                    Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-    }
-
-    if (showImportDialog) {
-        SpoolDialog(onDismissRequest = { showImportDialog = false }) {
-            Text(
-                text = "Import vault",
-                color = c.text,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Duplicates are skipped automatically.",
-                color = c.muted,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 18.dp)
-            )
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            SpoolDialogActionRow(Icons.Rounded.FolderOpen, "Import from file (.json / .txt)", tint = c.text, iconTint = c.accent) {
-                showImportDialog = false
-                onImportFromFile()
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            SpoolDialogActionRow(Icons.Rounded.ContentPaste, "Paste JSON from clipboard", tint = c.text, iconTint = c.cyan) {
-                showImportDialog = false
-                onImportFromClipboard()
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = { showImportDialog = false }) {
-                    Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
     }
 
     if (showExcludedDialog) {
@@ -547,6 +921,124 @@ fun SettingsScreen(
             onDismiss = { showClearDialog = false }
         )
     }
+
+    availableUpdate?.let { update ->
+        SpoolConfirmDialog(
+            title = "Update available • ${update.latestVersion}",
+            message = update.releaseNotes.ifBlank {
+                "A newer version of Notispool is available on GitHub Releases."
+            },
+            confirmLabel = "Download",
+            confirmColor = c.accent,
+            onConfirm = { onOpenUrl(update.downloadUrl) },
+            onDismiss = { availableUpdate = null }
+        )
+    }
+
+    if (showReleasesFallback) {
+        SpoolConfirmDialog(
+            title = "No public release found",
+            message = "The repository may be private or no GitHub Release is published yet. Open GitHub Releases in your browser?",
+            confirmLabel = "Open Releases",
+            confirmColor = c.accent,
+            onConfirm = { onOpenUrl(UpdateChecker.GITHUB_RELEASES_URL) },
+            onDismiss = { showReleasesFallback = false }
+        )
+    }
+}
+
+@Composable
+private fun CategoryLabel(text: String) {
+    val c = SpoolPaletteCurrent
+    Text(
+        text = text,
+        color = c.muted,
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 7.dp)
+    )
+}
+
+@Composable
+private fun CategoryGroupCard(content: @Composable ColumnScope.() -> Unit) {
+    val c = SpoolPaletteCurrent
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.surface)
+            .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp)),
+        content = content
+    )
+}
+
+@Composable
+private fun GroupDivider() {
+    HorizontalDivider(color = SpoolPaletteCurrent.lineSoft, thickness = 0.6.dp, modifier = Modifier.padding(start = 62.dp))
+}
+
+@Composable
+private fun ChevronTrailing() {
+    Icon(
+        Icons.Rounded.ChevronRight,
+        contentDescription = null,
+        tint = SpoolPaletteCurrent.dim,
+        modifier = Modifier.size(19.dp)
+    )
+}
+
+@Composable
+private fun ExternalTrailing() {
+    Icon(
+        Icons.AutoMirrored.Rounded.OpenInNew,
+        contentDescription = null,
+        tint = SpoolPaletteCurrent.muted,
+        modifier = Modifier.size(16.dp)
+    )
+}
+
+@Composable
+private fun StatusChipCell(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    val c = SpoolPaletteCurrent
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surface2)
+            .padding(vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, color = color, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = c.muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun DonationCopyRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    copied: Boolean,
+    onClick: () -> Unit
+) {
+    val c = SpoolPaletteCurrent
+    SettingActionRow(
+        icon = icon,
+        iconTint = iconTint,
+        title = title,
+        subtitle = if (copied) "Copied to clipboard" else subtitle,
+        trailing = {
+            Icon(
+                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                contentDescription = "Copy",
+                tint = if (copied) c.accent else c.muted,
+                modifier = Modifier.size(17.dp)
+            )
+        },
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -619,27 +1111,53 @@ private fun formatTermsSummary(terms: List<String>, emptyLabel: String): String 
 }
 
 @Composable
-private fun SettingRowItem(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+private fun RowIconBadge(icon: ImageVector, tint: Color) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SettingActionRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    titleColor: Color = SpoolPaletteCurrent.text,
+    trailing: (@Composable () -> Unit)? = null
+) {
     val c = SpoolPaletteCurrent
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = c.muted, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(20.dp))
+        RowIconBadge(icon = icon, tint = iconTint)
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = c.text, fontSize = 15.5.sp)
-            Text(subtitle, color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = titleColor, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = c.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(10.dp))
+            trailing()
         }
     }
 }
 
 @Composable
-private fun SettingSwitchItem(
+private fun SettingSwitchRow(
     icon: ImageVector,
+    iconTint: Color,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -650,19 +1168,19 @@ private fun SettingSwitchItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onChange(!checked) }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-            Icon(icon, contentDescription = null, tint = c.muted, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(20.dp))
+            RowIconBadge(icon = icon, tint = iconTint)
+            Spacer(Modifier.width(14.dp))
             Column {
-                Text(title, color = c.text, fontSize = 15.5.sp)
-                Text(subtitle, color = c.muted, fontSize = 13.sp)
+                Text(title, color = c.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                Text(subtitle, color = c.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         SpoolSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
