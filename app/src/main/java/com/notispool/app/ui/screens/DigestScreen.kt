@@ -78,9 +78,9 @@ data class DayBarStat(val label: String, val count: Int, val isToday: Boolean)
 data class CategoryStat(val category: String, val count: Int)
 
 private enum class DigestSection(val label: String) {
-    BRIEFING("Briefing"),
-    TRENDS("Trends"),
-    WATCHLIST("Watchlist")
+    BRIEFING("Overview"),
+    TRENDS("Stats"),
+    WATCHLIST("Keywords")
 }
 
 /**
@@ -141,7 +141,7 @@ fun DigestScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
     ) {
-        // 1. Briefing Hero Card
+        // 1. Compact Daily Summary Card
         item(key = "briefing_hero") {
             Column(
                 modifier = Modifier
@@ -150,7 +150,7 @@ fun DigestScreen(
                     .clip(RoundedCornerShape(16.dp))
                     .background(c.surface)
                     .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
-                    .padding(14.dp)
+                    .padding(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -161,26 +161,26 @@ fun DigestScreen(
                         ringTrackColor = c.surface2,
                         ringFillColor = c.accent
                     )
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (mutedTodayCount > 0) "$mutedTodayCount silenced today" else "Daily Briefing",
+                            text = if (mutedTodayCount > 0) "$mutedTodayCount muted today" else "Daily Summary",
                             color = c.text,
-                            fontSize = 18.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(1.dp))
                         Text(
-                            text = "Summary $countdown",
+                            text = "Next alert $countdown",
                             color = c.muted,
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -189,13 +189,13 @@ fun DigestScreen(
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showTimePicker = true
                             }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = timeLabel,
                             color = c.accent,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
@@ -203,13 +203,13 @@ fun DigestScreen(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(c.surface2.copy(alpha = 0.7f))
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     HeroStatCell("$todayCount", "Saved", c.text, Modifier.weight(1f))
@@ -278,7 +278,7 @@ fun DigestScreen(
                 if (mutedFeed.isNotEmpty()) {
                     item(key = "hdr_muted_feed") {
                         SectionLabel(
-                            title = "Silenced today (${mutedFeed.size})",
+                            title = "Muted today (${mutedFeed.size})",
                             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 4.dp)
                         )
                     }
@@ -293,7 +293,7 @@ fun DigestScreen(
 
                 item(key = "hdr_quick_mute") {
                     SectionLabel(
-                        title = "Mute to digest",
+                        title = "Mute to summary",
                         modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp)
                     )
                 }
@@ -520,7 +520,7 @@ fun DigestScreen(
                             .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
                             .padding(14.dp)
                     ) {
-                        Text("Keyword radar", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Keyword alerts", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(2.dp))
                         Text("Get instant priority alerts even when an app is muted.", color = c.muted, fontSize = 12.sp)
                         Spacer(Modifier.height(12.dp))
@@ -634,9 +634,9 @@ private fun ScheduleProgressRing(
     ringFillColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.size(46.dp), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(46.dp)) {
-            val strokePx = 4.dp.toPx()
+    Box(modifier = modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.size(40.dp)) {
+            val strokePx = 3.5.dp.toPx()
             drawArc(
                 color = ringTrackColor,
                 startAngle = -90f,
@@ -656,7 +656,7 @@ private fun ScheduleProgressRing(
             Icons.Rounded.Schedule,
             contentDescription = null,
             tint = ringFillColor,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(17.dp)
         )
     }
 }
@@ -670,18 +670,18 @@ private fun HeroStatCell(
 ) {
     val c = SpoolPaletteCurrent
     Column(
-        modifier = modifier.padding(vertical = 2.dp),
+        modifier = modifier.padding(vertical = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = c.muted, fontSize = 11.sp)
+        Text(value, color = color, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = c.muted, fontSize = 10.5.sp)
     }
 }
 
 @Composable
 private fun HeroStatDivider() {
     val c = SpoolPaletteCurrent
-    Box(modifier = Modifier.width(1.dp).height(24.dp).background(c.line))
+    Box(modifier = Modifier.width(1.dp).height(20.dp).background(c.line))
 }
 
 @Composable

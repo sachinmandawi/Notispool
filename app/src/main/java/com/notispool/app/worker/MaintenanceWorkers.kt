@@ -62,7 +62,7 @@ class DigestWorker(
         val notification = NotificationCompat.Builder(applicationContext, NotispoolApp.DIGEST_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notispool)
             .setContentTitle("$count muted alerts today")
-            .setContentText("Tap to open your Notispool daily digest.")
+            .setContentText("Tap to open your Notispool daily summary.")
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

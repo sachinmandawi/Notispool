@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -50,11 +49,8 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -778,7 +774,7 @@ fun SpoolBottomBar(
                 onSelect(VaultTab.APPS)
             }
             BottomNavCell(
-                label = "Digest",
+                label = "Summary",
                 icon = Icons.Rounded.Schedule,
                 active = selected == VaultTab.DIGEST,
                 badge = unreadMutedBadge,
@@ -887,31 +883,36 @@ fun CustomTimePickerDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 310.dp)
+                .widthIn(max = 272.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(c.surface)
                 .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
-                .padding(16.dp),
+                .padding(top = 14.dp, bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "Custom digest time",
-                color = c.text,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "Triggers ${formatTimeCountdown(hour24, minute)}",
-                color = c.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(14.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    text = "Summary time",
+                    color = c.text,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "• ${formatTimeCountdown(hour24, minute)}",
+                    color = c.accent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(Modifier.height(12.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TimeStepperColumn(
                     value = String.format(Locale.US, "%02d", hour12),
@@ -925,7 +926,7 @@ fun CustomTimePickerDialog(
                         hour12 = if (hour12 <= 1) 12 else hour12 - 1
                     }
                 )
-                Text(":", color = c.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp))
+                Text(":", color = c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 TimeStepperColumn(
                     value = String.format(Locale.US, "%02d", minute),
                     label = "MIN",
@@ -938,13 +939,13 @@ fun CustomTimePickerDialog(
                         minute = if (minute == 0) 59 else minute - 1
                     }
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(2.dp))
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(c.surface2)
-                        .padding(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     AmPmChip("AM", !isPm) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -957,39 +958,22 @@ fun CustomTimePickerDialog(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickDeltaPill(Icons.Rounded.Remove, "5m") {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    minute = (minute + 55) % 60
-                }
-                QuickDeltaPill(Icons.Rounded.Add, "5m") {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    minute = (minute + 5) % 60
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text("Cancel", color = c.muted, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                 }
-                Button(
-                    onClick = {
-                        onConfirm(hour24, minute)
-                        onDismiss()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = c.accent,
-                        contentColor = c.onAccent
-                    ),
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1.3f)
-                ) {
-                    Text("Set ${formatExactTime(hour24, minute)}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                TextButton(onClick = {
+                    onConfirm(hour24, minute)
+                    onDismiss()
+                }) {
+                    Text("Set ${formatExactTime(hour24, minute)}", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1002,40 +986,38 @@ private fun TimeStepperColumn(value: String, label: String, onUp: () -> Unit, on
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .width(68.dp)
-                .height(34.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .width(52.dp)
+                .height(26.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(c.surface2)
                 .clickable(onClick = onUp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Increase $label", tint = c.text, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Increase $label", tint = c.text, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
-                .width(68.dp)
-                .height(64.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .width(52.dp)
+                .height(44.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(c.pillActive),
             contentAlignment = Alignment.Center
         ) {
-            Text(value, color = c.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
-                .width(68.dp)
-                .height(34.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .width(52.dp)
+                .height(26.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(c.surface2)
                 .clickable(onClick = onDown),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Decrease $label", tint = c.text, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Decrease $label", tint = c.text, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = c.dim, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
     }
 }
 
@@ -1044,31 +1026,14 @@ private fun AmPmChip(label: String, active: Boolean, onClick: () -> Unit) {
     val c = SpoolPaletteCurrent
     Box(
         modifier = Modifier
-            .width(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .width(40.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(if (active) c.accent else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (active) c.onAccent else c.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun QuickDeltaPill(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val c = SpoolPaletteCurrent
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(c.surface2)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(3.dp))
-        Text(label, color = c.muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (active) c.onAccent else c.muted, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
     }
 }
 

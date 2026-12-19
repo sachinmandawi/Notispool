@@ -183,7 +183,7 @@ fun SettingsScreen(
                 )
             }
             item {
-                SettingSwitchItem(Icons.Rounded.NotificationsActive, "Watchlist alerts", "Ping instantly on matched keywords", settings.watchAlertsEnabled, onToggleWatchAlerts)
+                SettingSwitchItem(Icons.Rounded.NotificationsActive, "Keyword alerts", "Ping instantly on matched keywords", settings.watchAlertsEnabled, onToggleWatchAlerts)
             }
             item {
                 SettingSwitchItem(Icons.Rounded.Shield, "Keep-alive guard", "Prevents HyperOS / OEM kills", settings.keepAliveEnabled, onToggleKeepAlive)
@@ -194,7 +194,7 @@ fun SettingsScreen(
             item {
                 SettingRowItem(
                     Icons.Rounded.Schedule,
-                    "Digest time",
+                    "Summary time",
                     formatExactTime(settings.digestHour, settings.digestMinute)
                 ) { showTimePicker = true }
             }

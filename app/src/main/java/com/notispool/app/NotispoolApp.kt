@@ -42,7 +42,7 @@ class NotispoolApp : Application() {
 
         val watchChannel = NotificationChannel(
             WATCH_CHANNEL_ID,
-            "Watchlist Alerts",
+            "Keyword Alerts",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Instant alert when a notification matches your watched keywords."

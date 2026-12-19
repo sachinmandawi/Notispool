@@ -177,7 +177,7 @@ fun AppsScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             val (sub, subColor) = when {
-                                app.digestMuted -> "Muted to digest" to c.mint
+                                app.digestMuted -> "Muted to summary" to c.mint
                                 app.saveEnabled -> "On" to c.accent
                                 else -> "Off" to c.muted
                             }
@@ -229,7 +229,7 @@ fun AppsScreen(
                 onToggleSave(app.packageName, app.appLabel, it)
             }
             HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            AppRuleToggleRow("Mute to Daily Digest", app.digestMuted) {
+            AppRuleToggleRow("Mute to summary", app.digestMuted) {
                 onToggleMute(app.packageName, app.appLabel, it)
             }
             HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
