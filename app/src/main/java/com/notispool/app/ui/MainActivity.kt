@@ -246,7 +246,7 @@ class MainActivity : FragmentActivity() {
                                                 }
                                             }
                                         },
-                                        onCycleDigestTime = viewModel::cycleDigestTime
+                                        onSetDigestHour = viewModel::setDigestHour
                                     )
                                 }
                             }
@@ -271,6 +271,8 @@ class MainActivity : FragmentActivity() {
                                     messages = threadMessages,
                                     onBack = viewModel::closeThread,
                                     onCopyMessage = { copyText("Message", it, "Copied") },
+                                    onToggleStar = viewModel::toggleStar,
+                                    onDeleteMessage = viewModel::deleteNotification,
                                     onDeleteThread = { viewModel.deleteThread(t.threadKey) }
                                 )
                             }
@@ -300,8 +302,21 @@ class MainActivity : FragmentActivity() {
                                     if (enabled && permEnabled) KeepAliveService.start(this@MainActivity)
                                     else KeepAliveService.stop(this@MainActivity)
                                 },
-                                onCycleRetention = viewModel::cycleRetentionDays,
-                                onCycleDigestTime = viewModel::cycleDigestTime,
+                                onSetRetentionDays = viewModel::setRetentionDays,
+                                onSetDigestHour = viewModel::setDigestHour,
+                                onExportVault = {
+                                    viewModel.exportVaultText { text ->
+                                        sharePlainText("Notispool Export", text, "Export vault")
+                                    }
+                                },
+                                onClearHistory = { includeStarred ->
+                                    viewModel.clearHistory(includeStarred)
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        if (includeStarred) "All history cleared" else "Unstarred cleared",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
                                 onOpenListenerSettings = ::openListenerSettings,
                                 onOpenAutostart = ::openAutostartSettings,
                                 onOpenBatterySettings = ::openBatterySettings,
@@ -388,12 +403,16 @@ class MainActivity : FragmentActivity() {
 
     private fun shareLogs(connected: Boolean, totalSaved: Int) {
         val text = SpoolLogger.exportText(permEnabled, connected, totalSaved)
+        sharePlainText("Notispool Diagnostic Logs", text, "Share logs")
+    }
+
+    private fun sharePlainText(subject: String, text: String, chooserTitle: String) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Notispool Diagnostic Logs")
+            putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        startActivity(Intent.createChooser(intent, "Share logs"))
+        startActivity(Intent.createChooser(intent, chooserTitle))
     }
 
     private fun promptUnlock() {

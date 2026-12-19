@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsNone
@@ -44,8 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.NotificationEntity
-import com.notispool.app.ui.components.AvatarBadge
-import com.notispool.app.ui.components.DeletedBadge
+import com.notispool.app.ui.components.AppIconAvatar
 import com.notispool.app.ui.components.EmptyStateView
 import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.components.formatDayHeader
@@ -106,7 +106,11 @@ fun FeedScreen(
                                 .padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AvatarBadge(label = item.appLabel, seed = item.packageName, size = 46.dp)
+                            AppIconAvatar(
+                                packageName = item.packageName,
+                                label = item.appLabel,
+                                size = 46.dp
+                            )
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
@@ -133,8 +137,13 @@ fun FeedScreen(
                                 Spacer(Modifier.height(3.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (item.isDeleted) {
-                                        DeletedBadge()
-                                        Spacer(Modifier.width(6.dp))
+                                        Icon(
+                                            Icons.Rounded.Block,
+                                            contentDescription = null,
+                                            tint = SpoolColors.Red,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
                                     }
                                     Text(
                                         text = item.text,

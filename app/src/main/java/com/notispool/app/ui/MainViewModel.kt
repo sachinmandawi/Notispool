@@ -208,23 +208,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.setKeepAliveEnabled(enabled)
     }
 
-    fun cycleRetentionDays() {
-        val next = when (settings.value.retentionDays) {
-            7 -> 30
-            30 -> 90
-            else -> 7
-        }
-        repo.setRetentionDays(next)
+    fun setRetentionDays(days: Int) {
+        repo.setRetentionDays(days)
     }
 
-    fun cycleDigestTime() {
-        val current = settings.value.digestHour
-        val next = when (current) {
-            20 -> 21
-            21 -> 9
-            else -> 20
+    fun setDigestHour(hour: Int) {
+        repo.setDigestTime(hour, 0)
+        WorkScheduler.scheduleDigest(getApplication(), hour, 0)
+    }
+
+    fun clearHistory(includeStarred: Boolean) {
+        viewModelScope.launch {
+            if (includeStarred) repo.clearAll() else repo.clearUnstarred()
         }
-        repo.setDigestTime(next, 0)
-        WorkScheduler.scheduleDigest(getApplication(), next, 0)
+    }
+
+    fun exportVaultText(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val items = repo.getAllForExport()
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            val report = buildString {
+                appendLine("Notispool Export (${items.size} items)")
+                appendLine("----------------------------------------")
+                items.forEach { n ->
+                    val flags = buildList {
+                        if (n.isDeleted) add("DELETED")
+                        if (n.isStarred) add("STARRED")
+                    }.joinToString(",")
+                    val tag = if (flags.isNotEmpty()) " [$flags]" else ""
+                    appendLine("[${fmt.format(java.util.Date(n.postedAt))}] ${n.appLabel} | ${n.title}$tag")
+                    appendLine("  ${n.text.replace('\n', ' ')}")
+                }
+            }
+            onReady(report)
+        }
     }
 }

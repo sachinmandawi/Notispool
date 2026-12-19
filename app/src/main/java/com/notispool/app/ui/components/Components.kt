@@ -3,8 +3,12 @@ package com.notispool.app.ui.components
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,37 +31,43 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import com.notispool.app.ui.VaultFilter
 import com.notispool.app.ui.VaultTab
 import com.notispool.app.ui.theme.SpoolColors
+import com.notispool.app.util.AppIconCache
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -81,6 +92,25 @@ private val avatarPalette = listOf(
     Color(0xFF352815) to SpoolColors.Amber,
     Color(0xFF3B1E22) to SpoolColors.Red
 )
+
+val senderNamePalette = listOf(
+    Color(0xFF53BDEB),
+    Color(0xFF3DDC84),
+    Color(0xFFFFB74D),
+    Color(0xFFE57399),
+    Color(0xFFB39DFF),
+    Color(0xFF4DD0E1)
+)
+
+fun senderColor(name: String): Color =
+    senderNamePalette[abs(name.hashCode()) % senderNamePalette.size]
+
+fun formatDigestHour(hour24: Int): String = when {
+    hour24 == 0 -> "12:00 AM"
+    hour24 < 12 -> "$hour24:00 AM"
+    hour24 == 12 -> "12:00 PM"
+    else -> "${hour24 - 12}:00 PM"
+}
 
 fun formatCompactTime(context: Context, epochMs: Long): String {
     val cal = Calendar.getInstance()
@@ -133,6 +163,81 @@ fun initialsOf(name: String): String {
 }
 
 @Composable
+fun rememberAppIcon(packageName: String?): ImageBitmap? {
+    val context = LocalContext.current
+    var bitmap by remember(packageName) {
+        mutableStateOf(packageName?.let { AppIconCache.getCached(it) })
+    }
+    LaunchedEffect(packageName) {
+        if (!packageName.isNullOrBlank() && bitmap == null) {
+            bitmap = AppIconCache.load(context, packageName)
+        }
+    }
+    return bitmap
+}
+
+/**
+ * Crisp WhatsApp-style pill toggle (replaces Compose M3 hollow-oval dark Switch).
+ */
+@Composable
+fun SpoolSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalHapticFeedback.current
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) SpoolColors.Accent else Color(0xFF1E2930),
+        animationSpec = tween(180),
+        label = "swTrack"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) SpoolColors.Accent else Color(0xFF42525C),
+        animationSpec = tween(180),
+        label = "swBorder"
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) Color(0xFF06160D) else Color(0xFF9AA8B1),
+        animationSpec = tween(180),
+        label = "swThumb"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "swOffset"
+    )
+
+    Box(
+        modifier = modifier
+            .width(46.dp)
+            .height(26.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(1.5.dp, borderColor, CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+    }
+}
+
+@Composable
 fun SpoolLogoMark(size: Dp = 44.dp) {
     Box(
         modifier = Modifier
@@ -167,14 +272,54 @@ fun SpoolLogoMark(size: Dp = 44.dp) {
     }
 }
 
+/**
+ * Displays real installed app icon (cached off-main-thread) with clean initials fallback.
+ */
+@Composable
+fun AppIconAvatar(
+    packageName: String,
+    label: String,
+    size: Dp = 44.dp
+) {
+    val iconBitmap = rememberAppIcon(packageName)
+    val (bg, fg) = avatarPalette[abs(packageName.hashCode()) % avatarPalette.size]
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (iconBitmap != null) SpoolColors.Surface2 else bg),
+        contentAlignment = Alignment.Center
+    ) {
+        if (iconBitmap != null) {
+            Image(
+                bitmap = iconBitmap,
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size)
+            )
+        } else {
+            Text(
+                text = initialsOf(label),
+                color = fg,
+                fontSize = if (size >= 44.dp) 14.sp else 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
 @Composable
 fun AvatarBadge(
     label: String,
     seed: String,
     size: Dp = 48.dp,
-    appTag: String? = null
+    appTag: String? = null,
+    appPackageName: String? = null
 ) {
     val (bg, fg) = avatarPalette[abs(seed.hashCode()) % avatarPalette.size]
+    val miniIcon = rememberAppIcon(appPackageName)
+
     Box(modifier = Modifier.size(size)) {
         Box(
             modifier = Modifier
@@ -190,31 +335,38 @@ fun AvatarBadge(
                 fontWeight = FontWeight.Bold
             )
         }
-        if (!appTag.isNullOrBlank()) {
+        if (miniIcon != null || !appTag.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(17.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
-                    .background(fg)
-                    .border(2.dp, SpoolColors.Bg, CircleShape),
+                    .background(if (miniIcon != null) SpoolColors.Bg else fg)
+                    .border(1.5.dp, SpoolColors.Bg, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = appTag.take(1).uppercase(),
-                    color = Color(0xFF06130E),
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Black
-                )
+                if (miniIcon != null) {
+                    Image(
+                        bitmap = miniIcon,
+                        contentDescription = appTag,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(15.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Text(
+                        text = appTag.orEmpty().take(1).uppercase(),
+                        color = Color(0xFF06130E),
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
             }
         }
     }
 }
 
-/**
- * Clean WhatsApp-inspired top bar: bold brand title + Search + 3-dot (Settings).
- * Live pill & lock button intentionally removed for an uncluttered header.
- */
 @Composable
 fun SpoolTopBar(
     title: String = "Notispool",
@@ -382,38 +534,6 @@ fun DeletedBadge(text: String = "DELETED") {
 }
 
 @Composable
-fun ChatBubbleContainer(
-    isDeleted: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    val shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
-    val bg = if (isDeleted) Color(0xFF28171B) else SpoolColors.Bubble
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(bg)
-    ) {
-        if (isDeleted) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val stroke = Stroke(
-                    width = 1.1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f)
-                )
-                drawRoundRect(
-                    color = SpoolColors.Red.copy(alpha = 0.65f),
-                    cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
-                    style = stroke
-                )
-            }
-        }
-        Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            content()
-        }
-    }
-}
-
-@Composable
 fun EmptyStateView(
     icon: ImageVector,
     title: String,
@@ -453,9 +573,57 @@ fun EmptyStateView(
     }
 }
 
-/**
- * Clean WhatsApp-inspired bottom navigation bar with active green pill behind icon.
- */
+@Composable
+fun <T> ChoicePickerDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SpoolColors.Surface2,
+        titleContentColor = SpoolColors.Text,
+        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                options.forEach { (value, label) ->
+                    val active = value == selected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) SpoolColors.PillActive else Color.Transparent)
+                            .clickable {
+                                onSelect(value)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) SpoolColors.Accent else SpoolColors.Text,
+                            fontSize = 15.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                        if (active) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = SpoolColors.Accent, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = SpoolColors.Muted)
+            }
+        }
+    )
+}
+
 @Composable
 fun SpoolBottomNavBar(
     selected: VaultTab,

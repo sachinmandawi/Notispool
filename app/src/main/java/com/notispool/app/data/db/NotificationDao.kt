@@ -55,6 +55,15 @@ interface NotificationDao {
     @Query("DELETE FROM notifications WHERE postedAt < :cutoffMs AND isStarred = 0")
     suspend fun purgeOlderThan(cutoffMs: Long)
 
+    @Query("DELETE FROM notifications WHERE isStarred = 0")
+    suspend fun clearUnstarred()
+
+    @Query("DELETE FROM notifications")
+    suspend fun clearAll()
+
+    @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 2000")
+    suspend fun getAllForExport(): List<NotificationEntity>
+
     @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 500")
     fun observeFeed(): Flow<List<NotificationEntity>>
 

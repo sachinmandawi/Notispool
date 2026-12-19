@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Star
@@ -33,21 +33,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.ThreadSummary
 import com.notispool.app.ui.components.AvatarBadge
-import com.notispool.app.ui.components.DeletedBadge
 import com.notispool.app.ui.components.EmptyStateView
 import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.theme.SpoolColors
 
-/**
- * Clean WhatsApp-inspired Chats list: flat edge-to-edge rows, circular avatars,
- * right-aligned timestamps & crimson deleted badges, hairline indented dividers.
- */
 @Composable
 fun ChatsScreen(
     chats: List<ThreadSummary>,
@@ -151,7 +149,8 @@ private fun WhatsAppChatRow(chat: ThreadSummary, onClick: () -> Unit) {
                 label = chat.title,
                 seed = chat.threadKey,
                 size = 50.dp,
-                appTag = chat.appLabel
+                appTag = chat.appLabel,
+                appPackageName = chat.packageName
             )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -202,11 +201,27 @@ private fun WhatsAppChatRow(chat: ThreadSummary, onClick: () -> Unit) {
                         modifier = Modifier.weight(1f)
                     ) {
                         if (hasDeleted) {
-                            DeletedBadge("DEL")
-                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Rounded.Block,
+                                contentDescription = null,
+                                tint = SpoolColors.Red,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                        }
+                        val preview = buildAnnotatedString {
+                            val idx = chat.lastText.indexOf(": ")
+                            if (idx in 1..24) {
+                                withStyle(SpanStyle(color = SpoolColors.Text.copy(alpha = 0.72f), fontWeight = FontWeight.Medium)) {
+                                    append(chat.lastText.substring(0, idx + 2))
+                                }
+                                append(chat.lastText.substring(idx + 2))
+                            } else {
+                                append(chat.lastText)
+                            }
                         }
                         Text(
-                            text = chat.lastText,
+                            text = preview,
                             color = SpoolColors.Muted,
                             fontSize = 14.sp,
                             maxLines = 1,
