@@ -1,6 +1,5 @@
 package com.notispool.app.ui.screens
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -61,9 +60,11 @@ import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,7 +86,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,6 +104,7 @@ import com.notispool.app.ui.components.SpoolConfirmDialog
 import com.notispool.app.ui.components.SpoolDialog
 import com.notispool.app.ui.components.SpoolEmblem
 import com.notispool.app.ui.components.SpoolSwitch
+import com.notispool.app.ui.components.SpoolToastTone
 import com.notispool.app.ui.components.TermFilterEditor
 import com.notispool.app.ui.components.ThemeSelectorRow
 import com.notispool.app.ui.components.consumeOverlayTouches
@@ -116,6 +117,7 @@ import kotlinx.coroutines.launch
 
 private enum class SettingsPage(val title: String) {
     MAIN("Settings"),
+    PERMISSIONS("Permissions"),
     BACKUP_DATA("Backup & Data"),
     SYSTEM_LOGS("System & Logs"),
     DONATE("Donate")
@@ -126,6 +128,7 @@ fun SettingsScreen(
     permEnabled: Boolean,
     listenerConnected: Boolean,
     notifPermGranted: Boolean,
+    batteryExempt: Boolean,
     logsOpen: Boolean,
     totalSaved: Int,
     excludedContacts: List<ThreadRuleEntity>,
@@ -133,6 +136,7 @@ fun SettingsScreen(
     ignoredWords: List<IgnoredWordEntity>,
     settings: VaultSettings,
     onBack: () -> Unit,
+    onShowToast: (String, SpoolToastTone) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onTogglePause: (Boolean) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
@@ -152,9 +156,12 @@ fun SettingsScreen(
     onAddIgnoredWords: (String) -> Unit,
     onRemoveIgnoredWord: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onOpenListenerSettings: () -> Unit,
+    onRebindListener: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onRequestBatteryExemption: () -> Unit,
     onOpenAutostart: () -> Unit,
-    onOpenBatterySettings: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
+    onOpenAppInfo: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onReportBug: () -> Unit,
@@ -162,7 +169,6 @@ fun SettingsScreen(
     onCopyDonation: (label: String, value: String) -> Unit
 ) {
     val c = SpoolPaletteCurrent
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
@@ -255,6 +261,32 @@ fun SettingsScreen(
                                         Text(statusText, color = statusColor, fontSize = 13.sp)
                                     }
                                 }
+                            }
+                        }
+
+                        item {
+                            val grantedCount = listOf(permEnabled, notifPermGranted, batteryExempt).count { it }
+                            val allGranted = grantedCount == 3
+                            CategoryLabel("PERMISSIONS")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Security,
+                                    iconTint = if (allGranted) c.accent else c.amber,
+                                    title = "All Permissions",
+                                    subtitle = "Listener access, notifications, battery & autostart",
+                                    trailing = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            PermissionStatusBadge(
+                                                granted = allGranted,
+                                                activeLabel = "All set",
+                                                missingLabel = "$grantedCount/3 active"
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            ChevronTrailing()
+                                        }
+                                    },
+                                    onClick = { activePage = SettingsPage.PERMISSIONS }
+                                )
                             }
                         }
 
@@ -444,19 +476,17 @@ fun SettingsScreen(
                                             when (outcome) {
                                                 is UpdateOutcome.Available -> availableUpdate = outcome
                                                 is UpdateOutcome.UpToDate -> {
-                                                    Toast.makeText(
-                                                        context,
+                                                    onShowToast(
                                                         "Notispool v${outcome.version} is up to date",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
+                                                        SpoolToastTone.SUCCESS
+                                                    )
                                                 }
                                                 UpdateOutcome.NoPublicRelease -> showReleasesFallback = true
                                                 is UpdateOutcome.Error -> {
-                                                    Toast.makeText(
-                                                        context,
+                                                    onShowToast(
                                                         "Update check failed: ${outcome.message}",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
+                                                        SpoolToastTone.ERROR
+                                                    )
                                                 }
                                             }
                                         }
@@ -520,6 +550,97 @@ fun SettingsScreen(
                                     color = c.dim,
                                     fontSize = 11.sp,
                                     textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.PERMISSIONS -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
+                    ) {
+                        item {
+                            CategoryLabel("APP PERMISSIONS")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.NotificationsActive,
+                                    iconTint = if (permEnabled) c.accent else c.coral,
+                                    title = "Notification Access",
+                                    subtitle = "Core listener to save alerts locally",
+                                    trailing = {
+                                        PermissionStatusBadge(
+                                            granted = permEnabled,
+                                            activeLabel = "Allowed",
+                                            missingLabel = "Enable"
+                                        )
+                                    },
+                                    onClick = onOpenListenerSettings
+                                )
+                                if (permEnabled && !listenerConnected) {
+                                    GroupDivider()
+                                    SettingActionRow(
+                                        icon = Icons.Rounded.Sync,
+                                        iconTint = c.amber,
+                                        title = "Reconnect listener",
+                                        subtitle = "Force rebind notification service",
+                                        trailing = { ChevronTrailing() },
+                                        onClick = onRebindListener
+                                    )
+                                }
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.MarkChatUnread,
+                                    iconTint = if (notifPermGranted) c.accent else c.amber,
+                                    title = "Post Notifications",
+                                    subtitle = "Launcher badge count & keyword alerts",
+                                    trailing = {
+                                        PermissionStatusBadge(
+                                            granted = notifPermGranted,
+                                            activeLabel = "Allowed",
+                                            missingLabel = "Allow"
+                                        )
+                                    },
+                                    onClick = onRequestNotificationPermission
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.BatteryChargingFull,
+                                    iconTint = if (batteryExempt) c.accent else c.amber,
+                                    title = "Battery Unrestricted",
+                                    subtitle = "Allow background saving without OS kill",
+                                    trailing = {
+                                        PermissionStatusBadge(
+                                            granted = batteryExempt,
+                                            activeLabel = "Allowed",
+                                            missingLabel = "Allow"
+                                        )
+                                    },
+                                    onClick = onRequestBatteryExemption
+                                )
+                            }
+                        }
+
+                        item {
+                            CategoryLabel("DEVICE & OEM ACCESS")
+                            CategoryGroupCard {
+                                SettingActionRow(
+                                    icon = Icons.Rounded.PlayCircleOutline,
+                                    iconTint = c.cyan,
+                                    title = "Autostart Permission",
+                                    subtitle = "Required on Xiaomi, Vivo, Oppo & Realme",
+                                    trailing = { ExternalTrailing() },
+                                    onClick = onOpenAutostart
+                                )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Tune,
+                                    iconTint = c.muted,
+                                    title = "App Info & Restricted Settings",
+                                    subtitle = "Allow restricted settings & special access",
+                                    trailing = { ExternalTrailing() },
+                                    onClick = onOpenAppInfo
                                 )
                             }
                         }
@@ -648,39 +769,13 @@ fun SettingsScreen(
                                         color = if (notifPermGranted) c.cyan else c.amber,
                                         modifier = Modifier.weight(1f)
                                     )
+                                    StatusChipCell(
+                                        label = "Battery",
+                                        value = if (batteryExempt) "OK" else "OPT",
+                                        color = if (batteryExempt) c.accent else c.amber,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
-                            }
-                        }
-
-                        item {
-                            CategoryLabel("BACKGROUND RELIABILITY")
-                            CategoryGroupCard {
-                                SettingActionRow(
-                                    icon = Icons.Rounded.PlayCircleOutline,
-                                    iconTint = c.accent,
-                                    title = "Autostart permission",
-                                    subtitle = "Required on Xiaomi, Vivo, Oppo & Realme",
-                                    trailing = { ExternalTrailing() },
-                                    onClick = onOpenAutostart
-                                )
-                                GroupDivider()
-                                SettingActionRow(
-                                    icon = Icons.Rounded.BatteryChargingFull,
-                                    iconTint = c.cyan,
-                                    title = "Battery: No restrictions",
-                                    subtitle = "Prevent OEM background kills",
-                                    trailing = { ExternalTrailing() },
-                                    onClick = onOpenBatterySettings
-                                )
-                                GroupDivider()
-                                SettingActionRow(
-                                    icon = Icons.Rounded.NotificationsActive,
-                                    iconTint = c.amber,
-                                    title = "App notifications & badges",
-                                    subtitle = "Channel & launcher badge permissions",
-                                    trailing = { ExternalTrailing() },
-                                    onClick = onOpenNotificationSettings
-                                )
                             }
                         }
 
@@ -695,6 +790,17 @@ fun SettingsScreen(
                                     trailing = { ChevronTrailing() },
                                     onClick = onOpenLogs
                                 )
+                                if (permEnabled && !listenerConnected) {
+                                    GroupDivider()
+                                    SettingActionRow(
+                                        icon = Icons.Rounded.Sync,
+                                        iconTint = c.amber,
+                                        title = "Reconnect listener",
+                                        subtitle = "Force rebind notification service",
+                                        trailing = { ChevronTrailing() },
+                                        onClick = onRebindListener
+                                    )
+                                }
                             }
                         }
                     }
@@ -996,6 +1102,23 @@ private fun ExternalTrailing() {
         contentDescription = null,
         tint = SpoolPaletteCurrent.muted,
         modifier = Modifier.size(16.dp)
+    )
+}
+
+@Composable
+private fun PermissionStatusBadge(granted: Boolean, activeLabel: String, missingLabel: String) {
+    val c = SpoolPaletteCurrent
+    val bg = if (granted) c.pillActive else c.amber.copy(alpha = 0.16f)
+    val fg = if (granted) c.accent else c.amber
+    Text(
+        text = if (granted) activeLabel else missingLabel,
+        color = fg,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bg)
+            .padding(horizontal = 9.dp, vertical = 4.dp)
     )
 }
 

@@ -78,7 +78,7 @@ fun OnboardingScreen(
             Spacer(Modifier.height(16.dp))
             DisclosureLine(Icons.Rounded.DeleteOutline, c.coral, "Deleted Recovery", "Keeps unsent chat messages readable.")
             Spacer(Modifier.height(16.dp))
-            DisclosureLine(Icons.Rounded.Lock, c.amber, "100% Offline", "No internet permission. OTPs stay hidden on Android 15+.")
+            DisclosureLine(Icons.Rounded.Lock, c.amber, "Local Vault", "Alerts stay on device. Internet used only for update checks.")
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

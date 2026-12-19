@@ -2,11 +2,16 @@ package com.notispool.app.ui.components
 
 import android.content.Context
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,10 +48,13 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LightMode
@@ -56,6 +64,7 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -103,6 +112,7 @@ import com.notispool.app.ui.VaultFilter
 import com.notispool.app.ui.VaultTab
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import com.notispool.app.util.AppIconCache
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -1404,6 +1414,75 @@ fun TermFilterEditor(
                         Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = chipFgColor, modifier = Modifier.size(13.dp))
                     }
                 }
+            }
+        }
+    }
+}
+
+enum class SpoolToastTone { SUCCESS, INFO, WARN, ERROR }
+
+data class SpoolToastData(
+    val id: Long,
+    val message: String,
+    val tone: SpoolToastTone = SpoolToastTone.SUCCESS
+)
+
+/**
+ * Compact custom floating toast pill without the Android system app launcher icon.
+ */
+@Composable
+fun SpoolToastHost(
+    toast: SpoolToastData?,
+    bottomOffset: Dp,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = SpoolPaletteCurrent
+    LaunchedEffect(toast?.id) {
+        if (toast != null) {
+            delay(2_000L)
+            onDismiss()
+        }
+    }
+
+    AnimatedVisibility(
+        visible = toast != null,
+        enter = fadeIn(tween(150)) + slideInVertically(tween(170)) { it / 2 },
+        exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 2 },
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = bottomOffset)
+    ) {
+        toast?.let { data ->
+            val (icon, tint) = when (data.tone) {
+                SpoolToastTone.SUCCESS -> Icons.Rounded.CheckCircle to c.accent
+                SpoolToastTone.INFO -> Icons.Rounded.Info to c.cyan
+                SpoolToastTone.WARN -> Icons.Rounded.WarningAmber to c.amber
+                SpoolToastTone.ERROR -> Icons.Rounded.ErrorOutline to c.coral
+            }
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(c.surface2)
+                    .border(0.8.dp, c.line, CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = data.message,
+                    color = c.text,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2
+                )
             }
         }
     }

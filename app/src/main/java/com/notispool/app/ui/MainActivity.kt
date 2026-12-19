@@ -11,8 +11,8 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,6 +73,9 @@ import com.notispool.app.ui.components.SpoolBottomBar
 import com.notispool.app.ui.components.SpoolFilterRow
 import com.notispool.app.ui.components.SpoolHeader
 import com.notispool.app.ui.components.SpoolSearchField
+import com.notispool.app.ui.components.SpoolToastData
+import com.notispool.app.ui.components.SpoolToastHost
+import com.notispool.app.ui.components.SpoolToastTone
 import com.notispool.app.ui.screens.AppsScreen
 import com.notispool.app.ui.screens.ChatsScreen
 import com.notispool.app.ui.screens.DigestScreen
@@ -98,7 +101,15 @@ class MainActivity : FragmentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private var permEnabled by mutableStateOf(false)
     private var notifPermGranted by mutableStateOf(true)
+    private var batteryExempt by mutableStateOf(false)
     private var locked by mutableStateOf(false)
+    private var activeToast by mutableStateOf<SpoolToastData?>(null)
+    private var toastSeq = 0L
+
+    private fun showSpoolToast(message: String, tone: SpoolToastTone = SpoolToastTone.SUCCESS) {
+        toastSeq += 1L
+        activeToast = SpoolToastData(id = toastSeq, message = message, tone = tone)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,6 +121,7 @@ class MainActivity : FragmentActivity() {
         handleLaunchIntent(intent)
         permEnabled = NotiListenerService.isEnabled(this)
         notifPermGranted = LauncherBadge.hasNotificationPermission(this)
+        batteryExempt = isIgnoringBatteryOptimizations()
         locked = viewModel.settings.value.biometricLockEnabled && BiometricGate.canAuthenticate(this)
 
         setContent {
@@ -180,6 +192,7 @@ class MainActivity : FragmentActivity() {
 
                 var pendingNotifPromptAtMs by remember { mutableStateOf(0L) }
                 var openSettingsIfSuppressed by remember { mutableStateOf(false) }
+                var startupBatteryChainPending by remember { mutableStateOf(false) }
 
                 val notifPermLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
@@ -191,14 +204,16 @@ class MainActivity : FragmentActivity() {
                     } else if (openSettingsIfSuppressed &&
                         System.currentTimeMillis() - pendingNotifPromptAtMs < 350L
                     ) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Enable notifications & badges for Notispool",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        showSpoolToast("Enable notifications & badges for Notispool", SpoolToastTone.INFO)
                         openAppNotificationSettings()
                     }
                     openSettingsIfSuppressed = false
+                    if (startupBatteryChainPending) {
+                        startupBatteryChainPending = false
+                        if (!isIgnoringBatteryOptimizations()) {
+                            requestBatteryExemptionDialog()
+                        }
+                    }
                 }
 
                 val saveJsonLauncher = rememberLauncherForActivityResult(
@@ -213,11 +228,10 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }.isSuccess
                                 withContext(Dispatchers.Main) {
-                                    Toast.makeText(
-                                        this@MainActivity,
+                                    showSpoolToast(
                                         if (ok) "Backup saved" else "Could not save file",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                        if (ok) SpoolToastTone.SUCCESS else SpoolToastTone.ERROR
+                                    )
                                 }
                             }
                         }
@@ -234,7 +248,7 @@ class MainActivity : FragmentActivity() {
                             }.getOrNull()
                             withContext(Dispatchers.Main) {
                                 if (raw.isNullOrBlank()) {
-                                    Toast.makeText(this@MainActivity, "Empty or unreadable file", Toast.LENGTH_SHORT).show()
+                                    showSpoolToast("Empty or unreadable file", SpoolToastTone.WARN)
                                 } else {
                                     viewModel.importVaultBackup(raw) { imported, skipped, error ->
                                         showImportResultToast(imported, skipped, error)
@@ -258,14 +272,21 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                LaunchedEffect(settings.disclosureAccepted, settings.notifPermPrompted, permEnabled) {
-                    if (settings.disclosureAccepted &&
-                        permEnabled &&
-                        !settings.notifPermPrompted &&
-                        !notifPermGranted &&
-                        (settings.launcherBadgeEnabled || settings.watchAlertsEnabled)
-                    ) {
-                        requestPostNotifIfNeeded(false)
+                LaunchedEffect(Unit) {
+                    if (!startupPermsPrompted) {
+                        startupPermsPrompted = true
+                        val hasNotif = LauncherBadge.hasNotificationPermission(this@MainActivity)
+                        notifPermGranted = hasNotif
+                        batteryExempt = isIgnoringBatteryOptimizations()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotif) {
+                            viewModel.markNotifPrompted()
+                            pendingNotifPromptAtMs = System.currentTimeMillis()
+                            openSettingsIfSuppressed = false
+                            startupBatteryChainPending = true
+                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else if (!batteryExempt) {
+                            requestBatteryExemptionDialog()
+                        }
                     }
                 }
 
@@ -390,11 +411,7 @@ class MainActivity : FragmentActivity() {
                                                 chat.title,
                                                 true
                                             )
-                                            Toast.makeText(
-                                                this@MainActivity,
-                                                "${chat.title} excluded from future saves",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                            showSpoolToast("${chat.title} excluded from saving", SpoolToastTone.INFO)
                                         },
                                         onDeleteThread = { chat ->
                                             viewModel.deleteThread(chat.threadKey)
@@ -423,7 +440,7 @@ class MainActivity : FragmentActivity() {
                                         onToggleDismiss = viewModel::toggleAppDismissFromShade,
                                         onTurnAllOff = {
                                             viewModel.turnAllAppsOff()
-                                            Toast.makeText(this@MainActivity, "All apps turned off", Toast.LENGTH_SHORT).show()
+                                            showSpoolToast("All apps turned off", SpoolToastTone.INFO)
                                         }
                                     )
 
@@ -488,11 +505,10 @@ class MainActivity : FragmentActivity() {
                                     },
                                     onToggleExclude = {
                                         viewModel.setThreadExcluded(t.threadKey, t.packageName, t.appLabel, t.title, !excluded)
-                                        Toast.makeText(
-                                            this@MainActivity,
+                                        showSpoolToast(
                                             if (!excluded) "${t.title} excluded" else "${t.title} restored",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                            SpoolToastTone.INFO
+                                        )
                                     },
                                     onDeleteMessage = viewModel::deleteNotification,
                                     onDeleteThread = { viewModel.deleteThread(t.threadKey) }
@@ -510,6 +526,7 @@ class MainActivity : FragmentActivity() {
                                 permEnabled = permEnabled,
                                 listenerConnected = listenerConnected,
                                 notifPermGranted = notifPermGranted,
+                                batteryExempt = batteryExempt,
                                 logsOpen = logsOpen,
                                 totalSaved = totalCount,
                                 excludedContacts = excludedContacts,
@@ -517,20 +534,20 @@ class MainActivity : FragmentActivity() {
                                 ignoredWords = ignoredWords,
                                 settings = settings,
                                 onBack = viewModel::closeSettings,
+                                onShowToast = ::showSpoolToast,
                                 onSetThemeMode = viewModel::setThemeMode,
                                 onTogglePause = { paused ->
                                     viewModel.setCapturePaused(paused)
-                                    Toast.makeText(
-                                        this@MainActivity,
+                                    showSpoolToast(
                                         if (paused) "Capture paused" else "Capture resumed",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                        if (paused) SpoolToastTone.WARN else SpoolToastTone.SUCCESS
+                                    )
                                 },
                                 onToggleBiometric = { enabled ->
                                     if (!enabled || BiometricGate.canAuthenticate(this@MainActivity)) {
                                         viewModel.setBiometricLock(enabled)
                                     } else {
-                                        Toast.makeText(this@MainActivity, "Set device lock first", Toast.LENGTH_SHORT).show()
+                                        showSpoolToast("Set device lock first", SpoolToastTone.WARN)
                                     }
                                 },
                                 onToggleKeepAlive = { enabled ->
@@ -581,7 +598,7 @@ class MainActivity : FragmentActivity() {
                                         rule.title,
                                         false
                                     )
-                                    Toast.makeText(this@MainActivity, "${rule.title} restored", Toast.LENGTH_SHORT).show()
+                                    showSpoolToast("${rule.title} restored", SpoolToastTone.SUCCESS)
                                 },
                                 onAddWatchKeyword = { kw ->
                                     viewModel.addWatchKeyword(kw)
@@ -592,15 +609,29 @@ class MainActivity : FragmentActivity() {
                                 onRemoveIgnoredWord = viewModel::removeIgnoredWord,
                                 onClearHistory = {
                                     viewModel.clearAllHistory()
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        "All history cleared",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    showSpoolToast("All history cleared", SpoolToastTone.INFO)
+                                },
+                                onOpenListenerSettings = ::openListenerSettings,
+                                onRebindListener = {
+                                    NotiListenerService.forceRebind(this@MainActivity, ignoreCooldown = true)
+                                    showSpoolToast("Force rebind triggered", SpoolToastTone.INFO)
+                                },
+                                onRequestNotificationPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifPermGranted) {
+                                        requestPostNotifIfNeeded(true)
+                                    } else {
+                                        openAppNotificationSettings()
+                                    }
+                                },
+                                onRequestBatteryExemption = {
+                                    if (!isIgnoringBatteryOptimizations()) {
+                                        requestBatteryExemptionDialog()
+                                    } else {
+                                        openBatterySettings()
+                                    }
                                 },
                                 onOpenAutostart = ::openAutostartSettings,
-                                onOpenBatterySettings = ::openBatterySettings,
-                                onOpenNotificationSettings = ::openAppNotificationSettings,
+                                onOpenAppInfo = ::openAppInfo,
                                 onOpenLogs = viewModel::openLogs,
                                 onOpenUrl = ::openBrowserUrl,
                                 onReportBug = { openBugReport(listenerConnected) },
@@ -628,7 +659,7 @@ class MainActivity : FragmentActivity() {
                                 onClear = SpoolLogger::clear,
                                 onRebind = {
                                     NotiListenerService.forceRebind(this@MainActivity, ignoreCooldown = true)
-                                    Toast.makeText(this@MainActivity, "Force rebind triggered", Toast.LENGTH_SHORT).show()
+                                    showSpoolToast("Force rebind triggered", SpoolToastTone.INFO)
                                 },
                                 onOpenAutostart = ::openAutostartSettings,
                                 onOpenSettings = ::openListenerSettings,
@@ -644,6 +675,18 @@ class MainActivity : FragmentActivity() {
                     ) {
                         LockOverlay(onUnlock = ::promptUnlock)
                     }
+
+                    val showingBottomBar = settings.disclosureAccepted &&
+                        !locked &&
+                        !logsOpen &&
+                        !settingsOpen &&
+                        openThread == null
+                    SpoolToastHost(
+                        toast = activeToast,
+                        bottomOffset = if (showingBottomBar) 74.dp else 20.dp,
+                        onDismiss = { activeToast = null },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
             }
         }
@@ -673,8 +716,9 @@ class MainActivity : FragmentActivity() {
         val enabled = NotiListenerService.isEnabled(this)
         permEnabled = enabled
         notifPermGranted = LauncherBadge.hasNotificationPermission(this)
+        batteryExempt = isIgnoringBatteryOptimizations()
         val connected = NotiListenerService.isConnected.value
-        SpoolLogger.i("State", "permEnabled=$enabled listenerConnected=$connected notifPerm=$notifPermGranted")
+        SpoolLogger.i("State", "permEnabled=$enabled listenerConnected=$connected notifPerm=$notifPermGranted battery=$batteryExempt")
         viewModel.refreshSurfaces()
 
         if (enabled && viewModel.settings.value.keepAliveEnabled) {
@@ -697,7 +741,7 @@ class MainActivity : FragmentActivity() {
     private fun copyText(label: String, text: String, toast: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(this, toast, Toast.LENGTH_SHORT).show()
+        showSpoolToast(toast, SpoolToastTone.SUCCESS)
     }
 
     private fun copyLogs(connected: Boolean, totalSaved: Int) {
@@ -727,7 +771,7 @@ class MainActivity : FragmentActivity() {
             ?.toString()
             .orEmpty()
         if (raw.isBlank()) {
-            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            showSpoolToast("Clipboard is empty", SpoolToastTone.WARN)
             return
         }
         viewModel.importVaultBackup(raw) { imported, skipped, error ->
@@ -742,7 +786,7 @@ class MainActivity : FragmentActivity() {
             imported > 0 -> "Imported $imported notifications"
             else -> "All $skipped items already in vault"
         }
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        showSpoolToast(msg, if (error != null) SpoolToastTone.ERROR else SpoolToastTone.SUCCESS)
     }
 
     private fun promptUnlock() {
@@ -756,6 +800,21 @@ class MainActivity : FragmentActivity() {
     private fun openListenerSettings() {
         SpoolLogger.i("UI", "Opening Notification Listener settings")
         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        return runCatching {
+            getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
+        }.getOrDefault(false)
+    }
+
+    private fun requestBatteryExemptionDialog() {
+        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.fromParts("package", packageName, null)
+        }
+        if (runCatching { startActivity(intent) }.isFailure) {
+            openBatterySettings()
+        }
     }
 
     private fun openBatterySettings() {
@@ -773,7 +832,7 @@ class MainActivity : FragmentActivity() {
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }.onFailure {
-            Toast.makeText(this, "Cannot open link", Toast.LENGTH_SHORT).show()
+            showSpoolToast("Cannot open link", SpoolToastTone.ERROR)
         }
     }
 
@@ -796,7 +855,7 @@ class MainActivity : FragmentActivity() {
         runCatching {
             sharePlainText("Notispool", text, "Share Notispool")
         }.onFailure {
-            Toast.makeText(this, "Unable to share", Toast.LENGTH_SHORT).show()
+            showSpoolToast("Unable to share", SpoolToastTone.ERROR)
         }
     }
 
@@ -835,6 +894,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_OPEN_TAB = "extra_open_tab"
+        private var startupPermsPrompted = false
     }
 }
 
