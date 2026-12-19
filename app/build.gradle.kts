@@ -13,8 +13,8 @@ android {
         applicationId = "com.notispool.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "2.10.3"
+        versionCode = 26
+        versionName = "2.10.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -96,6 +96,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.biometric)
     implementation(libs.kotlinx.coroutines.android)
 
