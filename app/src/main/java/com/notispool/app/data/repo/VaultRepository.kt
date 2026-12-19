@@ -269,6 +269,7 @@ class VaultRepository(
     fun setRetentionDays(days: Int) = prefs.setRetentionDays(days)
     fun setDigestTime(hour: Int, minute: Int) = prefs.setDigestTime(hour, minute)
     fun setThemeMode(mode: ThemeMode) = prefs.setThemeMode(mode)
+    fun selectTheme(id: String, dark: Boolean) = prefs.selectTheme(id, dark)
 
     companion object {
         val CHAT_PACKAGES = setOf(

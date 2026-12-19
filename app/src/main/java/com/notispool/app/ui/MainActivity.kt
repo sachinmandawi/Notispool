@@ -86,6 +86,8 @@ import com.notispool.app.ui.screens.SettingsScreen
 import com.notispool.app.ui.screens.ThreadScreen
 import com.notispool.app.ui.theme.NotispoolTheme
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
+import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.SpoolLogger
 import com.notispool.app.util.UpdateChecker
 import kotlinx.coroutines.Dispatchers
@@ -126,15 +128,15 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
-            val systemDark = isSystemInDarkTheme()
-            val useDarkBars = when (settings.themeMode) {
-                ThemeMode.LIGHT -> false
-                ThemeMode.MATERIAL -> systemDark
-                else -> true
-            }
 
-            NotispoolTheme(themeMode = settings.themeMode) {
+            NotispoolTheme(
+                themeMode = settings.themeMode,
+                lightThemeId = settings.lightThemeId,
+                darkThemeId = settings.darkThemeId
+            ) {
                 val c = SpoolPaletteCurrent
+                val themeMeta = SpoolThemeMetaCurrent
+                val useDarkBars = themeMeta.isDark
 
                 LaunchedEffect(useDarkBars) {
                     val style = if (useDarkBars) {
@@ -315,7 +317,17 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxSize().background(c.bg)) {
+                val rootWallpaperMod = if (themeMeta.hasArt) {
+                    Modifier.spoolScreenWallpaper(
+                        themeId = themeMeta.themeId,
+                        baseColor = c.bg,
+                        alpha = 0.88f
+                    )
+                } else {
+                    Modifier
+                }
+
+                Box(modifier = Modifier.fillMaxSize().background(c.bg).then(rootWallpaperMod)) {
                     if (!settings.disclosureAccepted) {
                         OnboardingScreen(
                             onAgreeAndEnable = {
@@ -536,6 +548,9 @@ class MainActivity : FragmentActivity() {
                                 onBack = viewModel::closeSettings,
                                 onShowToast = ::showSpoolToast,
                                 onSetThemeMode = viewModel::setThemeMode,
+                                onSelectTheme = { spec ->
+                                    viewModel.selectTheme(spec.id, spec.dark)
+                                },
                                 onTogglePause = { paused ->
                                     viewModel.setCapturePaused(paused)
                                     showSpoolToast(

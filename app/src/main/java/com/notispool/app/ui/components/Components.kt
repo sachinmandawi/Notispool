@@ -45,6 +45,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
@@ -1084,9 +1085,9 @@ fun ThemeSelectorRow(
     )
 
     val options = listOf(
-        ThemeOption(ThemeMode.DARK, Icons.Rounded.DarkMode, Color(0xFF142029), Color(0xFF8AB4F8), Color(0xFF283A47)),
+        ThemeOption(ThemeMode.SYSTEM, Icons.Rounded.BrightnessAuto, c.surface2, c.muted, c.line),
         ThemeOption(ThemeMode.LIGHT, Icons.Rounded.LightMode, Color(0xFFF5F7FA), Color(0xFFE69500), Color(0xFFD5DCE4)),
-        ThemeOption(ThemeMode.AMOLED, Icons.Rounded.Contrast, Color(0xFF000000), Color(0xFFFFFFFF), Color(0xFF2D333B)),
+        ThemeOption(ThemeMode.DARK, Icons.Rounded.DarkMode, Color(0xFF142029), Color(0xFF8AB4F8), Color(0xFF283A47)),
         ThemeOption(ThemeMode.MATERIAL, Icons.Rounded.Palette, c.pillActive, c.accent, c.accent.copy(alpha = 0.45f))
     )
 

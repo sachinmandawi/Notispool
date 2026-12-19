@@ -457,6 +457,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: ThemeMode) = repo.setThemeMode(mode)
 
+    fun selectTheme(id: String, dark: Boolean) = repo.selectTheme(id, dark)
+
     fun setBiometricLock(enabled: Boolean) = repo.setBiometricLockEnabled(enabled)
 
     fun setKeepAliveEnabled(enabled: Boolean) = repo.setKeepAliveEnabled(enabled)

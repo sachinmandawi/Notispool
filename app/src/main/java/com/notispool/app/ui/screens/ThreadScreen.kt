@@ -80,6 +80,8 @@ import com.notispool.app.ui.components.accentForSeed
 import com.notispool.app.ui.components.consumeOverlayTouches
 import com.notispool.app.ui.components.formatDayHeader
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
+import com.notispool.app.ui.theme.spoolScreenWallpaper
 import kotlinx.coroutines.launch
 import java.util.Date
 
@@ -279,8 +281,21 @@ fun ThreadScreen(
         }
         HorizontalDivider(color = c.lineSoft, thickness = 1.dp)
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            ChatWallpaperPattern(patternColor = c.wallpaperPattern, modifier = Modifier.fillMaxSize())
+        val themeMeta = SpoolThemeMetaCurrent
+        val threadWallpaperMod = if (themeMeta.hasArt) {
+            Modifier.spoolScreenWallpaper(
+                themeId = themeMeta.themeId,
+                baseColor = c.bg,
+                alpha = 1f
+            )
+        } else {
+            Modifier
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(c.bg).then(threadWallpaperMod)) {
+            if (!themeMeta.hasArt) {
+                ChatWallpaperPattern(patternColor = c.wallpaperPattern, modifier = Modifier.fillMaxSize())
+            }
 
             LazyColumn(
                 state = listState,

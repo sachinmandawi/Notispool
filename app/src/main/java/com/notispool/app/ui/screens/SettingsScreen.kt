@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonOff
@@ -106,10 +107,12 @@ import com.notispool.app.ui.components.SpoolEmblem
 import com.notispool.app.ui.components.SpoolSwitch
 import com.notispool.app.ui.components.SpoolToastTone
 import com.notispool.app.ui.components.TermFilterEditor
-import com.notispool.app.ui.components.ThemeSelectorRow
 import com.notispool.app.ui.components.consumeOverlayTouches
 import com.notispool.app.ui.components.formatExactTime
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeCatalog
+import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
+import com.notispool.app.ui.theme.SpoolThemeSpec
 import com.notispool.app.util.UpdateChecker
 import com.notispool.app.util.UpdateOutcome
 import kotlinx.coroutines.delay
@@ -117,6 +120,7 @@ import kotlinx.coroutines.launch
 
 private enum class SettingsPage(val title: String) {
     MAIN("Settings"),
+    THEMES("Themes"),
     PERMISSIONS("Permissions"),
     BACKUP_DATA("Backup & Data"),
     SYSTEM_LOGS("System & Logs"),
@@ -138,6 +142,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onShowToast: (String, SpoolToastTone) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSelectTheme: (SpoolThemeSpec) -> Unit,
     onTogglePause: (Boolean) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleKeepAlive: (Boolean) -> Unit,
@@ -291,11 +296,39 @@ fun SettingsScreen(
                         }
 
                         item {
+                            val activeMeta = SpoolThemeMetaCurrent
+                            val themeSubtitle = when (settings.themeMode) {
+                                ThemeMode.SYSTEM -> {
+                                    val lName = SpoolThemeCatalog.find(settings.lightThemeId)?.name ?: "Light"
+                                    val dName = SpoolThemeCatalog.find(settings.darkThemeId)?.name ?: "Dark"
+                                    "Auto • $lName / $dName"
+                                }
+                                ThemeMode.MATERIAL -> "Material You • Dynamic colors"
+                                ThemeMode.LIGHT -> "Light • ${activeMeta.displayName}"
+                                ThemeMode.DARK -> "Dark • ${activeMeta.displayName}"
+                            }
                             CategoryLabel("APPEARANCE")
                             CategoryGroupCard {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    ThemeSelectorRow(selected = settings.themeMode, onSelect = onSetThemeMode)
-                                }
+                                SettingActionRow(
+                                    icon = Icons.Rounded.Palette,
+                                    iconTint = c.accent,
+                                    title = "Themes",
+                                    subtitle = themeSubtitle,
+                                    trailing = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(CircleShape)
+                                                    .background(c.bg)
+                                                    .border(2.dp, c.accent, CircleShape)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            ChevronTrailing()
+                                        }
+                                    },
+                                    onClick = { activePage = SettingsPage.THEMES }
+                                )
                             }
                         }
 
@@ -554,6 +587,16 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+
+                SettingsPage.THEMES -> {
+                    ThemesGalleryContent(
+                        themeMode = settings.themeMode,
+                        lightThemeId = settings.lightThemeId,
+                        darkThemeId = settings.darkThemeId,
+                        onSetThemeMode = onSetThemeMode,
+                        onSelectTheme = onSelectTheme
+                    )
                 }
 
                 SettingsPage.PERMISSIONS -> {

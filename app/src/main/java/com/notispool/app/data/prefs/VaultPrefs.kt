@@ -1,14 +1,15 @@
 package com.notispool.app.data.prefs
 
 import android.content.Context
+import com.notispool.app.ui.theme.SpoolThemeCatalog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class ThemeMode(val label: String) {
-    DARK("Dark"),
+    SYSTEM("Auto"),
     LIGHT("Light"),
-    AMOLED("AMOLED"),
+    DARK("Dark"),
     MATERIAL("Material")
 }
 
@@ -23,7 +24,9 @@ data class VaultSettings(
     val retentionDays: Int = 30,
     val digestHour: Int = 20,
     val digestMinute: Int = 0,
-    val themeMode: ThemeMode = ThemeMode.DARK
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val lightThemeId: String = SpoolThemeCatalog.LIGHT_DEFAULT,
+    val darkThemeId: String = SpoolThemeCatalog.DARK_DEFAULT
 )
 
 class VaultPrefs(context: Context) {
@@ -34,7 +37,18 @@ class VaultPrefs(context: Context) {
 
     private fun readSettings(): VaultSettings {
         val rawTheme = prefs.getString(KEY_THEME, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
-        val theme = runCatching { ThemeMode.valueOf(rawTheme) }.getOrDefault(ThemeMode.DARK)
+        val migratedAmoled = rawTheme.equals("AMOLED", ignoreCase = true)
+        val theme = if (migratedAmoled) {
+            ThemeMode.DARK
+        } else {
+            runCatching { ThemeMode.valueOf(rawTheme) }.getOrDefault(ThemeMode.DARK)
+        }
+        val savedLightId = prefs.getString(KEY_LIGHT_THEME_ID, null)
+            ?.takeIf { SpoolThemeCatalog.find(it)?.dark == false }
+            ?: SpoolThemeCatalog.LIGHT_DEFAULT
+        val savedDarkId = prefs.getString(KEY_DARK_THEME_ID, null)
+            ?.takeIf { SpoolThemeCatalog.find(it)?.dark == true }
+            ?: if (migratedAmoled) SpoolThemeCatalog.AMOLED_ID else SpoolThemeCatalog.DARK_DEFAULT
         return VaultSettings(
             disclosureAccepted = prefs.getBoolean(KEY_DISCLOSURE, false),
             biometricLockEnabled = prefs.getBoolean(KEY_LOCK, false),
@@ -46,7 +60,9 @@ class VaultPrefs(context: Context) {
             retentionDays = prefs.getInt(KEY_RETENTION, 30),
             digestHour = prefs.getInt(KEY_DIGEST_HOUR, 20),
             digestMinute = prefs.getInt(KEY_DIGEST_MINUTE, 0),
-            themeMode = theme
+            themeMode = theme,
+            lightThemeId = savedLightId,
+            darkThemeId = savedDarkId
         )
     }
 
@@ -65,6 +81,20 @@ class VaultPrefs(context: Context) {
     fun setRetentionDays(days: Int) = update { putInt(KEY_RETENTION, days) }
     fun setThemeMode(mode: ThemeMode) = update { putString(KEY_THEME, mode.name) }
 
+    fun selectTheme(id: String, dark: Boolean) = update {
+        if (dark) putString(KEY_DARK_THEME_ID, id) else putString(KEY_LIGHT_THEME_ID, id)
+        val currentRaw = prefs.getString(KEY_THEME, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
+        val currentMode = if (currentRaw.equals("AMOLED", ignoreCase = true)) {
+            ThemeMode.DARK
+        } else {
+            runCatching { ThemeMode.valueOf(currentRaw) }.getOrDefault(ThemeMode.DARK)
+        }
+        // Keep Auto following the system; switch fixed/Material modes to the picked side so it shows right away.
+        if (currentMode != ThemeMode.SYSTEM) {
+            putString(KEY_THEME, if (dark) ThemeMode.DARK.name else ThemeMode.LIGHT.name)
+        }
+    }
+
     fun setDigestTime(hour: Int, minute: Int) = update {
         putInt(KEY_DIGEST_HOUR, hour.coerceIn(0, 23))
         putInt(KEY_DIGEST_MINUTE, minute.coerceIn(0, 59))
@@ -82,5 +112,7 @@ class VaultPrefs(context: Context) {
         private const val KEY_DIGEST_HOUR = "digest_hour"
         private const val KEY_DIGEST_MINUTE = "digest_minute"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_LIGHT_THEME_ID = "light_theme_id"
+        private const val KEY_DARK_THEME_ID = "dark_theme_id"
     }
 }
