@@ -139,6 +139,9 @@ class MainActivity : FragmentActivity() {
                 val deletedCount by viewModel.deletedCount.collectAsStateWithLifecycle()
                 val matchedCount by viewModel.matchedCount.collectAsStateWithLifecycle()
                 val mutedTodayCount by viewModel.mutedTodayCount.collectAsStateWithLifecycle()
+                val unreadChatCount by viewModel.unreadChatCount.collectAsStateWithLifecycle()
+                val unreadFeedCount by viewModel.unreadFeedCount.collectAsStateWithLifecycle()
+                val unreadMutedTodayCount by viewModel.unreadMutedTodayCount.collectAsStateWithLifecycle()
                 val allManagedApps by viewModel.allManagedApps.collectAsStateWithLifecycle()
                 val filteredApps by viewModel.filteredManagedApps.collectAsStateWithLifecycle()
                 val enabledAppsCount by viewModel.enabledAppsCount.collectAsStateWithLifecycle()
@@ -154,6 +157,13 @@ class MainActivity : FragmentActivity() {
                 var cachedThread by remember { mutableStateOf<OpenThread?>(null) }
                 LaunchedEffect(openThread) {
                     if (openThread != null) cachedThread = openThread
+                }
+                val hasUnreadInOpenThread = openThread != null && threadMessages.any { !it.isRead }
+                LaunchedEffect(openThread?.threadKey, hasUnreadInOpenThread) {
+                    val active = openThread
+                    if (active != null && hasUnreadInOpenThread) {
+                        viewModel.markThreadRead(active.threadKey)
+                    }
                 }
 
                 val notifPermLauncher = rememberLauncherForActivityResult(
@@ -273,7 +283,8 @@ class MainActivity : FragmentActivity() {
 
                                     VaultTab.FEED -> FeedScreen(
                                         items = feed,
-                                        onToggleStar = viewModel::toggleStar,
+                                        onMarkRead = viewModel::markNotificationRead,
+                                        onMarkAllRead = viewModel::markAllRead,
                                         onCopyText = { copyText("Notification", it, "Copied") },
                                         onDeleteItem = viewModel::deleteNotification
                                     )
@@ -325,16 +336,17 @@ class MainActivity : FragmentActivity() {
                                         onOpenDeletedChats = viewModel::openDeletedChats,
                                         onOpenAppsTab = { viewModel.selectTab(VaultTab.APPS) },
                                         onOpenAppHistory = viewModel::openAppHistory,
-                                        onCopyText = { copyText("Notification", it, "Copied") }
+                                        onCopyText = { copyText("Notification", it, "Copied") },
+                                        onMarkMutedRead = viewModel::markMutedTodayRead
                                     )
                                 }
                             }
 
                             SpoolBottomBar(
                                 selected = tab,
-                                deletedBadge = deletedCount,
-                                enabledAppsBadge = enabledAppsCount,
-                                mutedBadge = mutedTodayCount,
+                                unreadChatsBadge = unreadChatCount,
+                                unreadFeedBadge = unreadFeedCount,
+                                unreadMutedBadge = unreadMutedTodayCount,
                                 onSelect = viewModel::selectTab
                             )
                         }
@@ -351,7 +363,6 @@ class MainActivity : FragmentActivity() {
                                     messages = threadMessages,
                                     onBack = viewModel::closeThread,
                                     onCopyMessage = { copyText("Message", it, "Copied") },
-                                    onToggleStar = viewModel::toggleStar,
                                     onDeleteMessage = viewModel::deleteNotification,
                                     onDeleteThread = { viewModel.deleteThread(t.threadKey) }
                                 )
@@ -414,11 +425,11 @@ class MainActivity : FragmentActivity() {
                                         sharePlainText("Notispool Export (JSON)", json, "Export JSON")
                                     }
                                 },
-                                onClearHistory = { includeStarred ->
-                                    viewModel.clearHistory(includeStarred)
+                                onClearHistory = {
+                                    viewModel.clearAllHistory()
                                     Toast.makeText(
                                         this@MainActivity,
-                                        if (includeStarred) "All history cleared" else "Unstarred cleared",
+                                        "All history cleared",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 },

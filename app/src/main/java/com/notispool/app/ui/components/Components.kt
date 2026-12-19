@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,7 +53,6 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -185,11 +186,41 @@ fun formatDayHeader(context: Context, epochMs: Long): String {
 }
 
 fun initialsOf(name: String): String {
-    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    return when {
-        parts.isEmpty() -> "?"
-        parts.size == 1 -> parts[0].take(2).uppercase()
-        else -> "${parts[0].first()}${parts[1].first()}".uppercase()
+    val cleanWords = name.trim()
+        .split(Regex("\\s+"))
+        .mapNotNull { word ->
+            val letters = buildString {
+                var i = 0
+                while (i < word.length) {
+                    val cp = word.codePointAt(i)
+                    if (Character.isLetterOrDigit(cp)) {
+                        appendCodePoint(cp)
+                    }
+                    i += Character.charCount(cp)
+                }
+            }
+            letters.takeIf { it.isNotEmpty() }
+        }
+    if (cleanWords.isEmpty()) {
+        val trimmed = name.trim()
+        return if (trimmed.isEmpty()) "?" else String(Character.toChars(trimmed.codePointAt(0)))
+    }
+    return if (cleanWords.size == 1) {
+        val word = cleanWords[0]
+        buildString {
+            var i = 0
+            var count = 0
+            while (i < word.length && count < 2) {
+                val cp = word.codePointAt(i)
+                appendCodePoint(cp)
+                i += Character.charCount(cp)
+                count++
+            }
+        }.uppercase()
+    } else {
+        val first = String(Character.toChars(cleanWords[0].codePointAt(0)))
+        val second = String(Character.toChars(cleanWords[1].codePointAt(0)))
+        (first + second).uppercase()
     }
 }
 
@@ -590,7 +621,6 @@ fun SpoolFilterRow(
         listOf(
             VaultFilter.ALL to "All",
             VaultFilter.DELETED to "Deleted",
-            VaultFilter.STARRED to "Starred",
             VaultFilter.WATCHED to "Watched"
         ).forEach { (filter, label) ->
             val active = filter == selected
@@ -689,9 +719,9 @@ fun SpoolEmptyState(
 @Composable
 fun SpoolBottomBar(
     selected: VaultTab,
-    deletedBadge: Int,
-    enabledAppsBadge: Int,
-    mutedBadge: Int,
+    unreadChatsBadge: Int,
+    unreadFeedBadge: Int,
+    unreadMutedBadge: Int,
     onSelect: (VaultTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -715,9 +745,9 @@ fun SpoolBottomBar(
                 label = "Chats",
                 icon = if (selected == VaultTab.THREADS) Icons.Rounded.Chat else Icons.Rounded.ChatBubbleOutline,
                 active = selected == VaultTab.THREADS,
-                badge = deletedBadge,
-                badgeColor = c.coral,
-                badgeTextColor = Color.White,
+                badge = unreadChatsBadge,
+                badgeColor = c.accent,
+                badgeTextColor = c.onAccent,
                 modifier = Modifier.weight(1f)
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -727,7 +757,7 @@ fun SpoolBottomBar(
                 label = "Feed",
                 icon = if (selected == VaultTab.FEED) Icons.Rounded.Notifications else Icons.Rounded.NotificationsNone,
                 active = selected == VaultTab.FEED,
-                badge = 0,
+                badge = unreadFeedBadge,
                 badgeColor = c.accent,
                 badgeTextColor = c.onAccent,
                 modifier = Modifier.weight(1f)
@@ -751,7 +781,7 @@ fun SpoolBottomBar(
                 label = "Digest",
                 icon = Icons.Rounded.Schedule,
                 active = selected == VaultTab.DIGEST,
-                badge = mutedBadge,
+                badge = unreadMutedBadge,
                 badgeColor = c.mint,
                 badgeTextColor = Color.White,
                 modifier = Modifier.weight(1f)
@@ -857,26 +887,27 @@ fun CustomTimePickerDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
+                .widthIn(max = 310.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(c.surface)
-                .border(1.dp, c.line, RoundedCornerShape(26.dp))
-                .padding(22.dp),
+                .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = "Custom digest time",
                 color = c.text,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = "Triggers ${formatTimeCountdown(hour24, minute)}",
                 color = c.accent,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1115,6 +1146,97 @@ fun ThemeSelectorRow(
     }
 }
 
+/**
+ * Sleek, compact WhatsApp-style dialog container used consistently across every screen.
+ */
+@Composable
+fun SpoolDialog(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val c = SpoolPaletteCurrent
+    Dialog(onDismissRequest = onDismissRequest) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .widthIn(max = 310.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(c.surface)
+                .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
+                .padding(top = 16.dp, bottom = 10.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun SpoolDialogActionRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color = SpoolPaletteCurrent.text,
+    iconTint: Color = tint,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = tint, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+fun SpoolConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    confirmColor: Color = SpoolPaletteCurrent.coral,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = SpoolPaletteCurrent
+    SpoolDialog(onDismissRequest = onDismiss) {
+        Text(
+            text = title,
+            color = c.text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 18.dp)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = message,
+            color = c.muted,
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(horizontal = 18.dp)
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+            }
+            TextButton(onClick = {
+                onConfirm()
+                onDismiss()
+            }) {
+                Text(confirmLabel, color = confirmColor, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 @Composable
 fun <T> ChoicePickerDialog(
     title: String,
@@ -1124,43 +1246,51 @@ fun <T> ChoicePickerDialog(
     onDismiss: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        titleContentColor = c.text,
-        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                options.forEach { (value, label) ->
-                    val active = value == selected
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) c.pillActive else Color.Transparent)
-                            .clickable {
-                                onSelect(value)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (active) c.accent else c.text,
-                            fontSize = 14.5.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                        if (active) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
-                        }
+    SpoolDialog(onDismissRequest = onDismiss) {
+        Text(
+            text = title,
+            color = c.text,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+        options.forEach { (value, label) ->
+            val active = value == selected
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (active) c.pillActive.copy(alpha = 0.65f) else Color.Transparent)
+                    .clickable {
+                        onSelect(value)
+                        onDismiss()
                     }
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    color = if (active) c.accent else c.text,
+                    fontSize = 14.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                )
+                if (active) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(17.dp))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close", color = c.muted) }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
         }
-    )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
 }

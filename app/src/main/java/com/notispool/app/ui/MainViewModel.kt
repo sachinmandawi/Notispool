@@ -36,7 +36,7 @@ import java.util.Date
 import java.util.Locale
 
 enum class VaultTab { THREADS, FEED, APPS, DIGEST }
-enum class VaultFilter { ALL, DELETED, STARRED, WATCHED }
+enum class VaultFilter { ALL, DELETED, WATCHED }
 
 data class OpenThread(
     val threadKey: String,
@@ -104,6 +104,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val mutedTodayCount: StateFlow<Int> = repo.observeMutedTodayCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val unreadChatCount: StateFlow<Int> = repo.observeUnreadChatCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val unreadFeedCount: StateFlow<Int> = repo.observeUnreadFeedCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val unreadMutedTodayCount: StateFlow<Int> = repo.observeUnreadMutedTodayCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /**
@@ -213,7 +222,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val matchFilter = when (filter) {
                 VaultFilter.ALL -> true
                 VaultFilter.DELETED -> item.deletedCount > 0
-                VaultFilter.STARRED -> item.hasStarred == 1
                 VaultFilter.WATCHED -> false
             }
             val matchQuery = needle.isEmpty() ||
@@ -236,7 +244,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val matchFilter = when (filter) {
                 VaultFilter.ALL -> true
                 VaultFilter.DELETED -> item.isDeleted
-                VaultFilter.STARRED -> item.isStarred
                 VaultFilter.WATCHED -> item.isMatched
             }
             val matchQuery = needle.isEmpty() ||
@@ -318,6 +325,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appLabel = item.appLabel,
             packageName = item.packageName
         )
+        markThreadRead(item.threadKey)
+    }
+
+    fun markThreadRead(threadKey: String) {
+        viewModelScope.launch {
+            repo.markThreadRead(threadKey)
+            syncSurfaces()
+        }
+    }
+
+    fun markNotificationRead(id: Long) {
+        viewModelScope.launch {
+            repo.markNotificationRead(id)
+            syncSurfaces()
+        }
+    }
+
+    fun markMutedTodayRead() {
+        viewModelScope.launch {
+            repo.markMutedTodayRead()
+            syncSurfaces()
+        }
+    }
+
+    fun markAllRead() {
+        viewModelScope.launch {
+            repo.markAllRead()
+            syncSurfaces()
+        }
     }
 
     fun closeThread() {
@@ -341,10 +377,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun acceptDisclosure() = repo.setDisclosureAccepted(true)
-
-    fun toggleStar(id: Long) {
-        viewModelScope.launch { repo.toggleStar(id) }
-    }
 
     fun deleteThread(threadKey: String) {
         viewModelScope.launch {
@@ -419,9 +451,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         WorkScheduler.scheduleDigest(getApplication(), hour24, minute)
     }
 
-    fun clearHistory(includeStarred: Boolean) {
+    fun clearAllHistory() {
         viewModelScope.launch {
-            if (includeStarred) repo.clearAll() else repo.clearUnstarred()
+            repo.clearAll()
+            KeepAliveService.clearOwnAlertBadges(getApplication())
             syncSurfaces()
         }
     }
@@ -431,7 +464,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val today = repo.getTodayCountSync()
         val deleted = repo.getDeletedCountSync()
         val muted = repo.getMutedCountToday()
-        KeepAliveService.updateCounts(ctx, today, deleted)
+        val unread = repo.getUnreadCountSync()
+        KeepAliveService.updateCounts(ctx, today, deleted, unread)
+        if (unread == 0) {
+            KeepAliveService.clearOwnAlertBadges(ctx)
+        }
         NotispoolWidgetProvider.updateAll(ctx, today, deleted, muted)
     }
 
@@ -446,7 +483,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val flags = buildList {
                         add(n.category.uppercase(Locale.US))
                         if (n.isDeleted) add("DELETED")
-                        if (n.isStarred) add("STARRED")
                         if (n.isMatched) add("WATCH")
                     }.joinToString(",")
                     appendLine("[${fmt.format(Date(n.postedAt))}] ${n.appLabel} | ${n.title} [$flags]")
@@ -477,7 +513,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             put("category", n.category)
                             put("isChat", n.isChat)
                             put("isDeleted", n.isDeleted)
-                            put("isStarred", n.isStarred)
+                            put("isRead", n.isRead)
                             put("isMatched", n.isMatched)
                         }
                     )

@@ -36,16 +36,12 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -74,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.ui.OpenThread
 import com.notispool.app.ui.components.ChatAvatar
+import com.notispool.app.ui.components.SpoolConfirmDialog
 import com.notispool.app.ui.components.accentForSeed
 import com.notispool.app.ui.components.formatDayHeader
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
@@ -95,7 +92,6 @@ fun ThreadScreen(
     messages: List<NotificationEntity>,
     onBack: () -> Unit,
     onCopyMessage: (String) -> Unit,
-    onToggleStar: (Long) -> Unit,
     onDeleteMessage: (Long) -> Unit,
     onDeleteThread: () -> Unit
 ) {
@@ -290,27 +286,6 @@ fun ThreadScreen(
                                             }
                                         )
                                         DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    if (msg.isStarred) "Unstar" else "Star",
-                                                    color = c.text,
-                                                    fontSize = 14.sp
-                                                )
-                                            },
-                                            leadingIcon = {
-                                                Icon(
-                                                    if (msg.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                                                    contentDescription = null,
-                                                    tint = if (msg.isStarred) c.amber else c.muted,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            },
-                                            onClick = {
-                                                menuMsgId = null
-                                                onToggleStar(msg.id)
-                                            }
-                                        )
-                                        DropdownMenuItem(
                                             text = { Text("Delete", color = c.coral, fontSize = 14.sp) },
                                             leadingIcon = {
                                                 Icon(
@@ -361,22 +336,12 @@ fun ThreadScreen(
     }
 
     if (showConfirmDelete) {
-        AlertDialog(
-            onDismissRequest = { showConfirmDelete = false },
-            containerColor = c.surface2,
-            titleContentColor = c.text,
-            textContentColor = c.muted,
-            title = { Text("Delete chat?", fontWeight = FontWeight.SemiBold) },
-            text = { Text("Remove all saved messages from ${thread.title}?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showConfirmDelete = false
-                    onDeleteThread()
-                }) { Text("Delete", color = c.coral, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConfirmDelete = false }) { Text("Cancel", color = c.accent) }
-            }
+        SpoolConfirmDialog(
+            title = "Delete chat?",
+            message = "Remove all saved messages from ${thread.title}?",
+            confirmLabel = "Delete",
+            onConfirm = onDeleteThread,
+            onDismiss = { showConfirmDelete = false }
         )
     }
 }
@@ -474,15 +439,7 @@ private fun IncomingChatBubble(
                     )
                 },
                 meta = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        if (message.isStarred) {
-                            Icon(Icons.Rounded.Star, contentDescription = null, tint = c.muted, modifier = Modifier.size(11.dp))
-                        }
-                        Text(text = timeText, color = c.muted, fontSize = 11.sp, maxLines = 1)
-                    }
+                    Text(text = timeText, color = c.muted, fontSize = 11.sp, maxLines = 1)
                 }
             )
         }

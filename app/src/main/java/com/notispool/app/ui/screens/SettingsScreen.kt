@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +55,9 @@ import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.ui.components.ChoicePickerDialog
 import com.notispool.app.ui.components.CustomTimePickerDialog
+import com.notispool.app.ui.components.SpoolConfirmDialog
+import com.notispool.app.ui.components.SpoolDialog
+import com.notispool.app.ui.components.SpoolDialogActionRow
 import com.notispool.app.ui.components.SpoolEmblem
 import com.notispool.app.ui.components.SpoolSwitch
 import com.notispool.app.ui.components.ThemeSelectorRow
@@ -81,7 +81,7 @@ fun SettingsScreen(
     onSetDigestTime: (Int, Int) -> Unit,
     onExportTxt: () -> Unit,
     onExportJson: () -> Unit,
-    onClearHistory: (Boolean) -> Unit,
+    onClearHistory: () -> Unit,
     onOpenListenerSettings: () -> Unit,
     onOpenAutostart: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -166,7 +166,7 @@ fun SettingsScreen(
                 SettingSwitchItem(Icons.Rounded.Lock, "App lock", "Unlock with fingerprint or PIN", settings.biometricLockEnabled, onToggleBiometric)
             }
             item {
-                SettingSwitchItem(Icons.Rounded.MarkChatUnread, "Icon badge count", "Show today's count on launcher", settings.launcherBadgeEnabled, onToggleLauncherBadge)
+                SettingSwitchItem(Icons.Rounded.MarkChatUnread, "Icon badge count", "Show unread count on launcher", settings.launcherBadgeEnabled, onToggleLauncherBadge)
             }
             item {
                 SettingSwitchItem(Icons.Rounded.NotificationsActive, "Watchlist alerts", "Ping instantly on matched keywords", settings.watchAlertsEnabled, onToggleWatchAlerts)
@@ -198,7 +198,7 @@ fun SettingsScreen(
                 SettingRowItem(Icons.Rounded.FileUpload, "Export vault", "Share TXT or JSON offline") { showExportDialog = true }
             }
             item {
-                SettingRowItem(Icons.Rounded.DeleteOutline, "Clear history", "Unstarred or wipe all") { showClearDialog = true }
+                SettingRowItem(Icons.Rounded.DeleteOutline, "Clear history", "Delete all saved alerts") { showClearDialog = true }
             }
             item {
                 SettingRowItem(Icons.Rounded.BugReport, "Diagnostic logs", "Events, skips & force rebind") { onOpenLogs() }
@@ -240,69 +240,89 @@ fun SettingsScreen(
     }
 
     if (showOemSheet) {
-        AlertDialog(
-            onDismissRequest = { showOemSheet = false },
-            containerColor = c.surface2,
-            titleContentColor = c.text,
-            title = { Text("Background setup", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enable both on Xiaomi, Vivo, Oppo & Realme so background saving never stops.", color = c.muted, fontSize = 13.sp)
-                    SheetBtn(Icons.Rounded.PlayCircleOutline, "Autostart permission", c.accent) {
-                        showOemSheet = false
-                        onOpenAutostart()
-                    }
-                    SheetBtn(Icons.Rounded.BatteryChargingFull, "Battery: No restrictions", c.cyan) {
-                        showOemSheet = false
-                        onOpenBatterySettings()
-                    }
+        SpoolDialog(onDismissRequest = { showOemSheet = false }) {
+            Text(
+                text = "Background setup",
+                color = c.text,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Enable both on Xiaomi, Vivo, Oppo & Realme so background saving stays active.",
+                color = c.muted,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            SpoolDialogActionRow(Icons.Rounded.PlayCircleOutline, "Autostart permission", tint = c.text, iconTint = c.accent) {
+                showOemSheet = false
+                onOpenAutostart()
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            SpoolDialogActionRow(Icons.Rounded.BatteryChargingFull, "Battery: No restrictions", tint = c.text, iconTint = c.cyan) {
+                showOemSheet = false
+                onOpenBatterySettings()
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { showOemSheet = false }) {
+                    Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-            },
-            confirmButton = { TextButton(onClick = { showOemSheet = false }) { Text("Done", color = c.muted) } }
-        )
+            }
+        }
     }
 
     if (showExportDialog) {
-        AlertDialog(
-            onDismissRequest = { showExportDialog = false },
-            containerColor = c.surface2,
-            titleContentColor = c.text,
-            title = { Text("Export vault", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SheetBtn(Icons.Rounded.FileUpload, "Export as Readable TXT", c.accent) {
-                        showExportDialog = false
-                        onExportTxt()
-                    }
-                    SheetBtn(Icons.Rounded.FileUpload, "Export as Structured JSON", c.cyan) {
-                        showExportDialog = false
-                        onExportJson()
-                    }
+        SpoolDialog(onDismissRequest = { showExportDialog = false }) {
+            Text(
+                text = "Export vault",
+                color = c.text,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Export as Readable TXT", tint = c.text, iconTint = c.accent) {
+                showExportDialog = false
+                onExportTxt()
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Export as Structured JSON", tint = c.text, iconTint = c.cyan) {
+                showExportDialog = false
+                onExportJson()
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { showExportDialog = false }) {
+                    Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                 }
-            },
-            confirmButton = { TextButton(onClick = { showExportDialog = false }) { Text("Cancel", color = c.muted) } }
-        )
+            }
+        }
     }
 
     if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            containerColor = c.surface2,
-            titleContentColor = c.text,
-            title = { Text("Clear history?", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SheetBtn(Icons.Rounded.DeleteSweep, "Clear unstarred only", c.amber) {
-                        showClearDialog = false
-                        onClearHistory(false)
-                    }
-                    SheetBtn(Icons.Rounded.DeleteOutline, "Wipe all saved items", c.coral) {
-                        showClearDialog = false
-                        onClearHistory(true)
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showClearDialog = false }) { Text("Cancel", color = c.muted) } }
+        SpoolConfirmDialog(
+            title = "Clear history?",
+            message = "Delete all saved notifications from this device?",
+            confirmLabel = "Clear all",
+            confirmColor = c.coral,
+            onConfirm = onClearHistory,
+            onDismiss = { showClearDialog = false }
         )
     }
 }
@@ -353,23 +373,5 @@ private fun SettingSwitchItem(
         }
         Spacer(Modifier.width(12.dp))
         SpoolSwitch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun SheetBtn(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    val c = SpoolPaletteCurrent
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, color = tint, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
     }
 }

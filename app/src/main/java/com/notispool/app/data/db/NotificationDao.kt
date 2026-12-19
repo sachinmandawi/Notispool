@@ -14,8 +14,8 @@ data class ThreadSummary(
     val lastText: String,
     val lastPostedAt: Long,
     val deletedCount: Int,
-    val hasStarred: Int,
-    val messageCount: Int,
+    val unreadCount: Int,
+    val unreadDeletedCount: Int,
     val category: String
 )
 
@@ -37,7 +37,7 @@ interface NotificationDao {
     suspend fun insert(item: NotificationEntity): Long
 
     @Query("""
-        UPDATE notifications SET isDeleted = 1
+        UPDATE notifications SET isDeleted = 1, isRead = 0
         WHERE id = (
             SELECT id FROM notifications
             WHERE threadKey = :threadKey AND isDeleted = 0
@@ -46,8 +46,17 @@ interface NotificationDao {
     """)
     suspend fun markLastDeleted(threadKey: String)
 
-    @Query("UPDATE notifications SET isStarred = CASE WHEN isStarred = 1 THEN 0 ELSE 1 END WHERE id = :id")
-    suspend fun toggleStar(id: Long)
+    @Query("UPDATE notifications SET isRead = 1 WHERE threadKey = :threadKey AND isRead = 0")
+    suspend fun markThreadRead(threadKey: String)
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE id = :id AND isRead = 0")
+    suspend fun markNotificationRead(id: Long)
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE isDigestMuted = 1 AND postedAt >= :startOfDayMs AND isRead = 0")
+    suspend fun markMutedTodayRead(startOfDayMs: Long)
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE isRead = 0")
+    suspend fun markAllRead()
 
     @Query("DELETE FROM notifications WHERE id = :id")
     suspend fun deleteById(id: Long)
@@ -55,11 +64,8 @@ interface NotificationDao {
     @Query("DELETE FROM notifications WHERE threadKey = :threadKey")
     suspend fun deleteThread(threadKey: String)
 
-    @Query("DELETE FROM notifications WHERE postedAt < :cutoffMs AND isStarred = 0")
+    @Query("DELETE FROM notifications WHERE postedAt < :cutoffMs")
     suspend fun purgeOlderThan(cutoffMs: Long)
-
-    @Query("DELETE FROM notifications WHERE isStarred = 0")
-    suspend fun clearUnstarred()
 
     @Query("DELETE FROM notifications")
     suspend fun clearAll()
@@ -85,8 +91,8 @@ interface NotificationDao {
             n.text AS lastText,
             n.postedAt AS lastPostedAt,
             (SELECT COUNT(*) FROM notifications d WHERE d.threadKey = n.threadKey AND d.isDeleted = 1) AS deletedCount,
-            (SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM notifications s WHERE s.threadKey = n.threadKey AND s.isStarred = 1) AS hasStarred,
-            (SELECT COUNT(*) FROM notifications m WHERE m.threadKey = n.threadKey) AS messageCount,
+            (SELECT COUNT(*) FROM notifications u WHERE u.threadKey = n.threadKey AND u.isRead = 0) AS unreadCount,
+            (SELECT COUNT(*) FROM notifications ud WHERE ud.threadKey = n.threadKey AND ud.isRead = 0 AND ud.isDeleted = 1) AS unreadDeletedCount,
             n.category AS category
         FROM notifications n
         INNER JOIN (
@@ -122,6 +128,18 @@ interface NotificationDao {
 
     @Query("SELECT COUNT(*) FROM notifications WHERE isDigestMuted = 1 AND postedAt >= :startOfDayMs")
     suspend fun getMutedCountSince(startOfDayMs: Long): Int
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isChat = 1 AND isRead = 0")
+    fun observeUnreadChatCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isChat = 0 AND isRead = 0")
+    fun observeUnreadFeedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isDigestMuted = 1 AND postedAt >= :startOfDayMs AND isRead = 0")
+    fun observeUnreadMutedTodayCount(startOfDayMs: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isRead = 0")
+    suspend fun getUnreadCountSync(): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertRuleIfMissing(rule: AppRuleEntity)

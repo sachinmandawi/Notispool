@@ -25,6 +25,7 @@ data class NotificationEntity(
     val isChat: Boolean = false,
     val isDeleted: Boolean = false,
     val isStarred: Boolean = false,
+    val isRead: Boolean = false,
     val isDigestMuted: Boolean = false,
     val isMatched: Boolean = false,
     val category: String = "system"

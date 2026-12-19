@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -40,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.ui.components.AppIconCircle
+import com.notispool.app.ui.components.SpoolDialog
 import com.notispool.app.ui.components.SpoolEmptyState
 import com.notispool.app.ui.components.SpoolSwitch
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
@@ -206,60 +205,66 @@ fun AppsScreen(
     }
 
     selectedApp?.let { app ->
-        AlertDialog(
-            onDismissRequest = { activePkg = null },
-            containerColor = c.surface,
-            titleContentColor = c.text,
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIconCircle(packageName = app.packageName, label = app.appLabel, size = 36.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = app.appLabel,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppRuleToggleRow("Save notifications", app.saveEnabled) {
-                        onToggleSave(app.packageName, app.appLabel, it)
-                    }
-                    AppRuleToggleRow("Mute to Daily Digest", app.digestMuted) {
-                        onToggleMute(app.packageName, app.appLabel, it)
-                    }
-                    AppRuleToggleRow("Auto-dismiss from bar", app.dismissFromShade) {
-                        onToggleDismiss(app.packageName, app.appLabel, it)
-                    }
-                    if (app.totalCount > 0) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(c.pillActive)
-                                .clickable {
-                                    activePkg = null
-                                    onOpenAppHistory(app.packageName, app.appLabel)
-                                }
-                                .padding(horizontal = 13.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Open saved history", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+        SpoolDialog(onDismissRequest = { activePkg = null }) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppIconCircle(packageName = app.packageName, label = app.appLabel, size = 32.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = app.appLabel,
+                    color = c.text,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            AppRuleToggleRow("Save notifications", app.saveEnabled) {
+                onToggleSave(app.packageName, app.appLabel, it)
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            AppRuleToggleRow("Mute to Daily Digest", app.digestMuted) {
+                onToggleMute(app.packageName, app.appLabel, it)
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            AppRuleToggleRow("Auto-dismiss from bar", app.dismissFromShade) {
+                onToggleDismiss(app.packageName, app.appLabel, it)
+            }
+            if (app.totalCount > 0) {
+                HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            activePkg = null
+                            onOpenAppHistory(app.packageName, app.appLabel)
                         }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { activePkg = null }) {
-                    Text("Done", color = c.accent, fontWeight = FontWeight.SemiBold)
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Open saved history", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
                 }
             }
-        )
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { activePkg = null }) {
+                    Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
     }
 }
 
@@ -267,7 +272,10 @@ fun AppsScreen(
 private fun AppRuleToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = SpoolPaletteCurrent
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onChange(!checked) }
+            .padding(horizontal = 18.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {

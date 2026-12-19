@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -147,6 +146,8 @@ private fun ChatListRow(chat: ThreadSummary, onClick: () -> Unit) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val hasDeleted = chat.deletedCount > 0
+    val hasUnread = chat.unreadCount > 0
+    val hasUnreadDeleted = chat.unreadDeletedCount > 0
 
     Column(
         modifier = Modifier
@@ -176,27 +177,25 @@ private fun ChatListRow(chat: ThreadSummary, onClick: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = chat.title,
-                            color = c.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (chat.hasStarred == 1) {
-                            Spacer(Modifier.width(5.dp))
-                            Icon(Icons.Rounded.Star, contentDescription = null, tint = c.amber, modifier = Modifier.size(13.dp))
-                        }
-                    }
+                    Text(
+                        text = chat.title,
+                        color = c.text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = formatCompactTime(context, chat.lastPostedAt),
-                        color = if (hasDeleted) c.coral else c.muted,
+                        color = when {
+                            hasUnreadDeleted -> c.coral
+                            hasUnread -> c.accent
+                            else -> c.muted
+                        },
                         fontSize = 12.sp,
-                        fontWeight = if (hasDeleted) FontWeight.Medium else FontWeight.Normal
+                        fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -223,19 +222,21 @@ private fun ChatListRow(chat: ThreadSummary, onClick: () -> Unit) {
                         }
                         Text(
                             text = preview,
-                            color = c.muted,
+                            color = if (hasUnread) c.text.copy(alpha = 0.88f) else c.muted,
                             fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    CountCircleBadge(
-                        count = if (hasDeleted) chat.deletedCount else chat.messageCount,
-                        backgroundColor = if (hasDeleted) c.coral else c.surface2,
-                        contentColor = if (hasDeleted) Color.White else c.muted,
-                        size = 23.dp
-                    )
+                    if (hasUnread) {
+                        Spacer(Modifier.width(8.dp))
+                        CountCircleBadge(
+                            count = chat.unreadCount,
+                            backgroundColor = if (hasUnreadDeleted) c.coral else c.accent,
+                            contentColor = if (hasUnreadDeleted) Color.White else c.onAccent,
+                            size = 22.dp
+                        )
+                    }
                 }
             }
         }

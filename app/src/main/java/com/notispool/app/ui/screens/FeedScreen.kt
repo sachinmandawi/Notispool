@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,9 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -55,7 +55,8 @@ import com.notispool.app.ui.theme.SpoolPaletteCurrent
 @Composable
 fun FeedScreen(
     items: List<NotificationEntity>,
-    onToggleStar: (Long) -> Unit,
+    onMarkRead: (Long) -> Unit,
+    onMarkAllRead: () -> Unit,
     onCopyText: (String) -> Unit,
     onDeleteItem: (Long) -> Unit
 ) {
@@ -64,6 +65,7 @@ fun FeedScreen(
     val haptics = LocalHapticFeedback.current
     var expandedId by remember { mutableStateOf<Long?>(null) }
 
+    val unreadCount = remember(items) { items.count { !it.isRead } }
     val grouped = remember(items) {
         items.groupBy { formatDayHeader(context, it.postedAt) }
     }
@@ -72,6 +74,39 @@ fun FeedScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
     ) {
+        if (unreadCount > 0) {
+            item(key = "unread_bar") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$unreadCount unread",
+                        color = c.muted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.pillActive)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onMarkAllRead()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = c.accent, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Mark all read", color = c.accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
         if (items.isEmpty()) {
             item {
                 SpoolEmptyState(
@@ -100,6 +135,7 @@ fun FeedScreen(
                             .animateContentSize()
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (!item.isRead) onMarkRead(item.id)
                                 expandedId = if (expanded) null else item.id
                             }
                     ) {
@@ -131,11 +167,27 @@ fun FeedScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = formatCompactTime(context, item.postedAt),
-                                        color = if (item.isDeleted) c.coral else c.muted,
-                                        fontSize = 11.5.sp
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (!item.isRead) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (item.isDeleted) c.coral else c.accent)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                        }
+                                        Text(
+                                            text = formatCompactTime(context, item.postedAt),
+                                            color = when {
+                                                item.isDeleted -> c.coral
+                                                !item.isRead -> c.accent
+                                                else -> c.muted
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (!item.isRead) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.height(3.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,18 +239,6 @@ fun FeedScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Icon(
-                                imageVector = if (item.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                                contentDescription = "Star",
-                                tint = if (item.isStarred) c.amber else c.dim,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .clickable {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleStar(item.id)
-                                    }
-                            )
                         }
                         HorizontalDivider(
                             color = c.lineSoft,

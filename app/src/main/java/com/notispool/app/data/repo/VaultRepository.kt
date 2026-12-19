@@ -55,6 +55,9 @@ class VaultRepository(
     fun observeDeletedCount(): Flow<Int> = dao.observeDeletedCount()
     fun observeMatchedCount(): Flow<Int> = dao.observeMatchedCount()
     fun observeMutedTodayCount(): Flow<Int> = dao.observeMutedTodayCount(startOfTodayMs())
+    fun observeUnreadChatCount(): Flow<Int> = dao.observeUnreadChatCount()
+    fun observeUnreadFeedCount(): Flow<Int> = dao.observeUnreadFeedCount()
+    fun observeUnreadMutedTodayCount(): Flow<Int> = dao.observeUnreadMutedTodayCount(startOfTodayMs())
     fun observeAppRules(): Flow<List<AppRuleCount>> = dao.observeAppRules(startOfTodayMs())
     fun observeWatchKeywords(): Flow<List<WatchKeywordEntity>> = dao.observeWatchKeywords()
     fun observeTimestampsLastWeek(): Flow<List<Long>> = dao.observeTimestampsSince(startOfSevenDaysAgoMs())
@@ -130,10 +133,12 @@ class VaultRepository(
 
     suspend fun insertNotification(entity: NotificationEntity) = dao.insert(entity)
     suspend fun markLastDeleted(threadKey: String) = dao.markLastDeleted(threadKey)
-    suspend fun toggleStar(id: Long) = dao.toggleStar(id)
+    suspend fun markThreadRead(threadKey: String) = dao.markThreadRead(threadKey)
+    suspend fun markNotificationRead(id: Long) = dao.markNotificationRead(id)
+    suspend fun markMutedTodayRead() = dao.markMutedTodayRead(startOfTodayMs())
+    suspend fun markAllRead() = dao.markAllRead()
     suspend fun deleteThread(threadKey: String) = dao.deleteThread(threadKey)
     suspend fun deleteNotification(id: Long) = dao.deleteById(id)
-    suspend fun clearUnstarred() = dao.clearUnstarred()
     suspend fun clearAll() = dao.clearAll()
     suspend fun getAllForExport(): List<NotificationEntity> = dao.getAllForExport()
 
@@ -172,6 +177,7 @@ class VaultRepository(
     suspend fun getTodayCountSync(): Int = dao.getTodayCountSince(startOfTodayMs())
     suspend fun getDeletedCountSync(): Int = dao.getDeletedCountSync()
     suspend fun getMutedCountToday(): Int = dao.getMutedCountSince(startOfTodayMs())
+    suspend fun getUnreadCountSync(): Int = dao.getUnreadCountSync()
     suspend fun getWatchKeywordsSync(): List<String> = dao.getWatchKeywordsSync()
 
     suspend fun addWatchKeyword(keyword: String) {

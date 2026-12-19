@@ -163,7 +163,8 @@ class NotiListenerService : NotificationListenerService() {
         val today = repo.getTodayCountSync()
         val deleted = repo.getDeletedCountSync()
         val muted = repo.getMutedCountToday()
-        KeepAliveService.updateCounts(this, today, deleted)
+        val unread = repo.getUnreadCountSync()
+        KeepAliveService.updateCounts(this, today, deleted, unread)
         NotispoolWidgetProvider.updateAll(this, today, deleted, muted)
     }
 

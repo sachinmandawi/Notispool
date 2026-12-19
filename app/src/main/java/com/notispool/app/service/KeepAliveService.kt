@@ -44,9 +44,11 @@ class KeepAliveService : Service() {
 
         val initialCount = intent?.getIntExtra(EXTRA_TODAY_COUNT, -1) ?: -1
         val initialDeleted = intent?.getIntExtra(EXTRA_DELETED_COUNT, -1) ?: -1
+        val initialUnread = intent?.getIntExtra(EXTRA_UNREAD_COUNT, -1) ?: -1
         val initialNotification = buildNotification(
             todayCount = initialCount.coerceAtLeast(0),
-            deletedCount = initialDeleted.coerceAtLeast(0)
+            deletedCount = initialDeleted.coerceAtLeast(0),
+            unreadCount = initialUnread.coerceAtLeast(0)
         )
 
         runCatching {
@@ -59,7 +61,7 @@ class KeepAliveService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, initialNotification)
             }
-            if (initialCount < 0) {
+            if (initialCount < 0 || initialUnread < 0) {
                 refreshAsync()
             }
         }.onFailure {
@@ -75,14 +77,15 @@ class KeepAliveService : Service() {
             val repo = (application as NotispoolApp).repository
             val today = repo.getTodayCountSync()
             val deleted = repo.getDeletedCountSync()
+            val unread = repo.getUnreadCountSync()
             runCatching {
                 val nm = getSystemService(NotificationManager::class.java)
-                nm.notify(NOTIFICATION_ID, buildNotification(today, deleted))
+                nm.notify(NOTIFICATION_ID, buildNotification(today, deleted, unread))
             }
         }
     }
 
-    private fun buildNotification(todayCount: Int, deletedCount: Int): Notification {
+    private fun buildNotification(todayCount: Int, deletedCount: Int, unreadCount: Int): Notification {
         val settings = (application as NotispoolApp).repository.settings.value
         val openIntent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -94,12 +97,11 @@ class KeepAliveService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (settings.capturePaused) {
-            "Notispool paused"
-        } else if (todayCount > 0) {
-            "$todayCount saved today"
-        } else {
-            "Notispool active"
+        val title = when {
+            settings.capturePaused -> "Notispool paused"
+            unreadCount > 0 -> "$unreadCount unread • $todayCount saved today"
+            todayCount > 0 -> "$todayCount saved today"
+            else -> "Notispool active"
         }
 
         val subtitle = when {
@@ -108,7 +110,10 @@ class KeepAliveService : Service() {
             else -> "Recording locally • Zero internet"
         }
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val showBadge = settings.launcherBadgeEnabled && unreadCount > 0
+        val channelId = if (showBadge) CHANNEL_ID_BADGE else CHANNEL_ID_SILENT
+
+        return NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_notispool)
             .setContentTitle(title)
             .setContentText(subtitle)
@@ -120,14 +125,8 @@ class KeepAliveService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-
-        if (settings.launcherBadgeEnabled && todayCount > 0) {
-            builder.setNumber(todayCount)
-        } else {
-            builder.setNumber(0)
-        }
-
-        return builder.build()
+            .setNumber(if (showBadge) unreadCount else 0)
+            .build()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -138,27 +137,41 @@ class KeepAliveService : Service() {
     }
 
     private fun createChannel() {
-        // v2 channel uses IMPORTANCE_LOW silently so launchers (HyperOS/One UI/Pixel) show badge numbers.
-        val channel = NotificationChannel(
-            CHANNEL_ID,
+        val nm = getSystemService(NotificationManager::class.java)
+        val badgeChannel = NotificationChannel(
+            CHANNEL_ID_BADGE,
             "Vault Guard & Badge",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps notification capture alive and displays today's saved count badge."
+            description = "Keeps notification capture alive and displays unread count badge."
             setShowBadge(true)
             enableLights(false)
             enableVibration(false)
             setSound(null, null)
         }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val silentChannel = NotificationChannel(
+            CHANNEL_ID_SILENT,
+            "Vault Guard (No Badge)",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Keeps notification capture alive silently once messages are read."
+            setShowBadge(false)
+            enableLights(false)
+            enableVibration(false)
+            setSound(null, null)
+        }
+        nm.createNotificationChannel(badgeChannel)
+        nm.createNotificationChannel(silentChannel)
     }
 
     companion object {
-        const val CHANNEL_ID = "notispool_guard_v2"
+        const val CHANNEL_ID_BADGE = "notispool_guard_badge_v3"
+        const val CHANNEL_ID_SILENT = "notispool_guard_silent_v3"
         const val NOTIFICATION_ID = 4200
         private const val ACTION_STOP = "com.notispool.app.action.STOP_GUARD"
         private const val EXTRA_TODAY_COUNT = "extra_today_count"
         private const val EXTRA_DELETED_COUNT = "extra_deleted_count"
+        private const val EXTRA_UNREAD_COUNT = "extra_unread_count"
 
         fun start(context: Context) {
             runCatching {
@@ -169,15 +182,28 @@ class KeepAliveService : Service() {
             }
         }
 
-        fun updateCounts(context: Context, todayCount: Int, deletedCount: Int) {
+        fun updateCounts(context: Context, todayCount: Int, deletedCount: Int, unreadCount: Int) {
             val app = context.applicationContext as? NotispoolApp ?: return
             if (!app.repository.settings.value.keepAliveEnabled) return
             runCatching {
                 val intent = Intent(context.applicationContext, KeepAliveService::class.java).apply {
                     putExtra(EXTRA_TODAY_COUNT, todayCount)
                     putExtra(EXTRA_DELETED_COUNT, deletedCount)
+                    putExtra(EXTRA_UNREAD_COUNT, unreadCount)
                 }
                 ContextCompat.startForegroundService(context.applicationContext, intent)
+            }
+        }
+
+        fun clearOwnAlertBadges(context: Context) {
+            runCatching {
+                val nm = context.getSystemService(NotificationManager::class.java) ?: return
+                nm.activeNotifications.forEach { sbn ->
+                    val cid = sbn.notification?.channelId
+                    if (cid == NotispoolApp.WATCH_CHANNEL_ID || cid == NotispoolApp.DIGEST_CHANNEL_ID) {
+                        nm.cancel(sbn.tag, sbn.id)
+                    }
+                }
             }
         }
 

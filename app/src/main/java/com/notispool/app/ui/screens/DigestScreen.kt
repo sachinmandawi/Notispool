@@ -37,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,7 +112,8 @@ fun DigestScreen(
     onOpenDeletedChats: () -> Unit,
     onOpenAppsTab: () -> Unit,
     onOpenAppHistory: (packageName: String, appLabel: String) -> Unit,
-    onCopyText: (String) -> Unit
+    onCopyText: (String) -> Unit,
+    onMarkMutedRead: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
     val context = LocalContext.current
@@ -122,6 +124,12 @@ fun DigestScreen(
     var newKeyword by remember { mutableStateOf("") }
     var selectedBarIdx by remember(weeklyBars) {
         mutableIntStateOf((weeklyBars.lastIndex).coerceAtLeast(0))
+    }
+
+    LaunchedEffect(section, mutedFeed.size) {
+        if (section == DigestSection.BRIEFING && mutedFeed.any { !it.isRead }) {
+            onMarkMutedRead()
+        }
     }
 
     val timeLabel = formatExactTime(settings.digestHour, settings.digestMinute)
@@ -142,10 +150,10 @@ fun DigestScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(c.surface)
-                    .border(1.dp, c.lineSoft, RoundedCornerShape(22.dp))
-                    .padding(16.dp)
+                    .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
+                    .padding(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -369,10 +377,10 @@ fun DigestScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.surface)
-                            .border(1.dp, c.lineSoft, RoundedCornerShape(20.dp))
-                            .padding(16.dp)
+                            .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
+                            .padding(14.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -531,10 +539,10 @@ fun DigestScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.surface)
-                            .border(1.dp, c.lineSoft, RoundedCornerShape(20.dp))
-                            .padding(16.dp)
+                            .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
+                            .padding(14.dp)
                     ) {
                         Text("Keyword radar", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(2.dp))
@@ -733,9 +741,9 @@ private fun CategoryMixSection(stats: List<CategoryStat>) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(c.surface)
-            .border(1.dp, c.lineSoft, RoundedCornerShape(18.dp))
+            .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
             .padding(14.dp)
     ) {
         Text("Today's mix", color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
