@@ -5,28 +5,35 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+/**
+ * Calm dark messaging-inspired palette tailored for Notispool.
+ */
 object SpoolColors {
-    val Bg = Color(0xFF000000)
-    val Surface = Color(0xFF0C0E13)
-    val Surface2 = Color(0xFF151922)
-    val SurfaceGlass = Color(0xF010131A)
-    val Line = Color(0xFF212633)
-    val LineSoft = Color(0xFF181C26)
-    val LineBright = Color(0xFF323A4D)
-    val Text = Color(0xFFF4F6FA)
-    val Muted = Color(0xFF7E879A)
-    val Dim = Color(0xFF535B6E)
-    val Accent = Color(0xFF3DDC84)
-    val Blue = Color(0xFF529CCA)
-    val Red = Color(0xFFFF5C6C)
-    val Amber = Color(0xFFF5B942)
-    val Purple = Color(0xFF9B7DFF)
-    val Pink = Color(0xFFFF6EA8)
+    val Bg = Color(0xFF0B141A)
+    val Bar = Color(0xFF0B141A)
+    val NavBar = Color(0xFF0B141A)
+    val Surface = Color(0xFF111B21)
+    val Surface2 = Color(0xFF1F2C34)
+    val Bubble = Color(0xFF202C33)
+    val PillActive = Color(0xFF0F3B2E)
+    val Line = Color(0xFF1F2C34)
+    val LineSoft = Color(0xFF172229)
+    val LineBright = Color(0xFF2A3942)
+    val Text = Color(0xFFE9EDEF)
+    val Muted = Color(0xFF8696A0)
+    val Dim = Color(0xFF667781)
+    val Accent = Color(0xFF21C063)
+    val AccentSoft = Color(0xFF00A884)
+    val Blue = Color(0xFF53BDEB)
+    val Red = Color(0xFFF15C6D)
+    val Amber = Color(0xFFFFC145)
+    val Purple = Color(0xFFB39DFF)
+    val Pink = Color(0xFFFF7AA8)
 }
 
 private val SpoolDarkScheme = darkColorScheme(
     primary = SpoolColors.Accent,
-    secondary = SpoolColors.Blue,
+    secondary = SpoolColors.AccentSoft,
     background = SpoolColors.Bg,
     surface = SpoolColors.Surface,
     surfaceVariant = SpoolColors.Surface2,

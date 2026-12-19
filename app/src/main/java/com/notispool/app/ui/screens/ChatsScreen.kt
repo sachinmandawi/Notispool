@@ -1,6 +1,5 @@
 package com.notispool.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,13 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -41,123 +41,99 @@ import com.notispool.app.data.db.ThreadSummary
 import com.notispool.app.ui.components.AvatarBadge
 import com.notispool.app.ui.components.DeletedBadge
 import com.notispool.app.ui.components.EmptyStateView
-import com.notispool.app.ui.components.StatTile
 import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.theme.SpoolColors
 
+/**
+ * Clean WhatsApp-inspired Chats list: flat edge-to-edge rows, circular avatars,
+ * right-aligned timestamps & crimson deleted badges, hairline indented dividers.
+ */
 @Composable
 fun ChatsScreen(
     chats: List<ThreadSummary>,
     todayCount: Int,
-    deletedCount: Int,
-    mutedCount: Int,
     permEnabled: Boolean,
     listenerConnected: Boolean,
     onEnableClick: () -> Unit,
     onOpenFeed: () -> Unit,
-    onOpenDeleted: () -> Unit,
-    onOpenDigest: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenThread: (ThreadSummary) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
     ) {
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StatTile(todayCount.toString(), "TODAY", SpoolColors.Text, Modifier.weight(1f), onClick = onOpenFeed)
-                StatTile(deletedCount.toString(), "DELETED", SpoolColors.Red, Modifier.weight(1f), onClick = onOpenDeleted)
-                StatTile(mutedCount.toString(), "MUTED", SpoolColors.Accent, Modifier.weight(1f), onClick = onOpenDigest)
-            }
-        }
-
         if (!permEnabled || !listenerConnected) {
             val isWaiting = permEnabled && !listenerConnected
             val tint = if (isWaiting) SpoolColors.Amber else SpoolColors.Red
-            item {
-                Surface(
-                    color = tint.copy(alpha = 0.09f),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, tint.copy(alpha = 0.32f)),
+            item(key = "banner") {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(tint.copy(alpha = 0.09f))
                         .clickable(onClick = if (isWaiting) onOpenLogs else onEnableClick)
+                        .padding(horizontal = 18.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(tint)
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Text(
-                                text = if (isWaiting) "Listener not bound yet" else "Notification access is OFF",
-                                color = SpoolColors.Text,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = if (isWaiting) "Fix" else "Enable",
-                                color = tint,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(tint)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = if (isWaiting) "Listener not bound yet" else "Notification access is off",
+                            color = SpoolColors.Text,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (isWaiting) "Fix" else "Enable",
+                            color = tint,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
                     }
                 }
             }
         }
 
         if (chats.isEmpty()) {
-            item {
+            item(key = "empty") {
                 EmptyStateView(
                     icon = Icons.Rounded.ChatBubbleOutline,
                     title = when {
                         todayCount > 0 -> "$todayCount alerts saved in Feed"
                         permEnabled && listenerConnected -> "Waiting for chat messages"
                         permEnabled -> "Waiting for system bind"
-                        else -> "Enable access to start spooling"
+                        else -> "Enable notification access"
                     },
-                    actionLabel = if (todayCount > 0) "Open Feed" else "Diagnostic Logs",
-                    actionTint = if (todayCount > 0) SpoolColors.Blue else SpoolColors.Muted,
+                    actionLabel = if (todayCount > 0) "Open Feed" else "Diagnostic logs",
+                    actionTint = SpoolColors.Accent,
                     onAction = if (todayCount > 0) onOpenFeed else onOpenLogs
                 )
             }
         } else {
             items(chats, key = { it.threadKey }) { chat ->
-                ChatRowCard(chat = chat, onClick = { onOpenThread(chat) })
+                WhatsAppChatRow(chat = chat, onClick = { onOpenThread(chat) })
             }
         }
     }
 }
 
 @Composable
-private fun ChatRowCard(chat: ThreadSummary, onClick: () -> Unit) {
+private fun WhatsAppChatRow(chat: ThreadSummary, onClick: () -> Unit) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    Surface(
-        color = SpoolColors.Surface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(
-            1.dp,
-            if (chat.deletedCount > 0) SpoolColors.Red.copy(alpha = 0.22f) else SpoolColors.Line
-        ),
+    val hasDeleted = chat.deletedCount > 0
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
@@ -166,15 +142,18 @@ private fun ChatRowCard(chat: ThreadSummary, onClick: () -> Unit) {
             }
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AvatarBadge(
                 label = chat.title,
                 seed = chat.threadKey,
+                size = 50.dp,
                 appTag = chat.appLabel
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -188,7 +167,7 @@ private fun ChatRowCard(chat: ThreadSummary, onClick: () -> Unit) {
                         Text(
                             text = chat.title,
                             color = SpoolColors.Text,
-                            fontSize = 14.5.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -207,25 +186,57 @@ private fun ChatRowCard(chat: ThreadSummary, onClick: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = formatCompactTime(context, chat.lastPostedAt),
-                        color = SpoolColors.Muted,
-                        fontSize = 11.sp
+                        color = if (hasDeleted) SpoolColors.Red else SpoolColors.Muted,
+                        fontSize = 12.sp,
+                        fontWeight = if (hasDeleted) FontWeight.Medium else FontWeight.Normal
                     )
                 }
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (chat.deletedCount > 0) {
-                        DeletedBadge(if (chat.deletedCount > 1) "${chat.deletedCount} DEL" else "DELETED")
-                        Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (hasDeleted) {
+                            DeletedBadge("DEL")
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = chat.lastText,
+                            color = SpoolColors.Muted,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Text(
-                        text = chat.lastText,
-                        color = SpoolColors.Muted,
-                        fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (hasDeleted) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(SpoolColors.Red)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (chat.deletedCount > 9) "9+" else "${chat.deletedCount}",
+                                color = Color(0xFF1A0709),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                 }
             }
         }
+        HorizontalDivider(
+            color = SpoolColors.LineSoft,
+            thickness = 0.7.dp,
+            modifier = Modifier.padding(start = 80.dp)
+        )
     }
 }

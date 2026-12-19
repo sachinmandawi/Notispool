@@ -1,7 +1,6 @@
 package com.notispool.app.ui.screens
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,13 +23,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,9 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.ui.OpenThread
 import com.notispool.app.ui.components.AvatarBadge
-import com.notispool.app.ui.components.DashedBubbleContainer
+import com.notispool.app.ui.components.ChatBubbleContainer
 import com.notispool.app.ui.components.DeletedBadge
-import com.notispool.app.ui.components.SmallIconButton
 import com.notispool.app.ui.components.formatDayHeader
 import com.notispool.app.ui.theme.SpoolColors
 import java.util.Date
@@ -81,70 +79,72 @@ fun ThreadScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        // WhatsApp-style conversation header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .background(SpoolColors.Surface)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SmallIconButton(Icons.Rounded.ArrowBackIosNew, "Back", onBack)
-            Spacer(Modifier.width(10.dp))
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = SpoolColors.Text)
+            }
             AvatarBadge(label = thread.title, seed = thread.threadKey, size = 38.dp, appTag = thread.appLabel)
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = thread.title,
                     color = SpoolColors.Text,
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${thread.appLabel} • ${messages.size} saved",
                     color = SpoolColors.Muted,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
-            SmallIconButton(Icons.Rounded.DeleteOutline, "Delete thread") {
-                showConfirmDelete = true
+            IconButton(onClick = { showConfirmDelete = true }) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete thread", tint = SpoolColors.Text)
             }
         }
-        HorizontalDivider(color = SpoolColors.Line, thickness = 1.dp)
+        HorizontalDivider(color = SpoolColors.LineSoft, thickness = 1.dp)
 
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             grouped.forEach { (dayLabel, dayMsgs) ->
                 item(key = "day_$dayLabel") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = dayLabel,
                             color = SpoolColors.Muted,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(SpoolColors.Surface)
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF182229))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
                         )
                     }
                 }
                 items(dayMsgs, key = { it.id }) { msg ->
-                    DashedBubbleContainer(
+                    ChatBubbleContainer(
                         isDeleted = msg.isDeleted,
                         modifier = Modifier
-                            .widthIn(max = 304.dp)
+                            .widthIn(min = 96.dp, max = 308.dp)
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onCopyMessage(msg.text)
@@ -154,22 +154,23 @@ fun ThreadScreen(
                             Text(
                                 text = msg.text,
                                 color = SpoolColors.Text,
-                                fontSize = 14.sp,
-                                lineHeight = 19.sp
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp
                             )
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(4.dp))
                             Row(
+                                modifier = Modifier.align(Alignment.End),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = DateFormat.format("hh:mm a", Date(msg.postedAt)).toString(),
-                                    color = SpoolColors.Muted,
-                                    fontSize = 10.sp
-                                )
                                 if (msg.isDeleted) {
-                                    DeletedBadge()
+                                    DeletedBadge("DELETED")
                                 }
+                                Text(
+                                    text = DateFormat.format("h:mm a", Date(msg.postedAt)).toString(),
+                                    color = SpoolColors.Muted,
+                                    fontSize = 10.5.sp
+                                )
                             }
                         }
                     }
@@ -177,26 +178,27 @@ fun ThreadScreen(
             }
         }
 
-        Surface(
-            color = SpoolColors.Surface,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, SpoolColors.Line),
+        // Subtle privacy footer bar (replaces message composer)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .background(SpoolColors.Surface)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
         ) {
             Row(
-                modifier = Modifier.padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(SpoolColors.Surface2)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Shield, contentDescription = null, tint = SpoolColors.Accent, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Local vault • Tap any bubble to copy",
-                    color = SpoolColors.Accent,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                    text = "Saved locally • Tap bubble to copy",
+                    color = SpoolColors.Muted,
+                    fontSize = 12.sp
                 )
             }
         }
@@ -208,8 +210,8 @@ fun ThreadScreen(
             containerColor = SpoolColors.Surface2,
             titleContentColor = SpoolColors.Text,
             textContentColor = SpoolColors.Muted,
-            title = { Text("Delete thread?", fontSize = 17.sp, fontWeight = FontWeight.Bold) },
-            text = { Text("All saved messages from ${thread.title} will be removed.", fontSize = 13.sp) },
+            title = { Text("Delete chat?", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text("Remove all saved messages from ${thread.title}?", fontSize = 14.sp) },
             confirmButton = {
                 TextButton(onClick = {
                     showConfirmDelete = false
@@ -220,7 +222,7 @@ fun ThreadScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmDelete = false }) {
-                    Text("Cancel", color = SpoolColors.Muted)
+                    Text("Cancel", color = SpoolColors.Accent)
                 }
             }
         )

@@ -1,7 +1,6 @@
 package com.notispool.app.ui.screens
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +23,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -68,14 +68,13 @@ fun FeedScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
     ) {
         if (items.isEmpty()) {
             item {
                 EmptyStateView(
                     icon = Icons.Rounded.NotificationsNone,
-                    title = "Nothing spooled here yet"
+                    title = "No notifications yet"
                 )
             }
         } else {
@@ -83,114 +82,106 @@ fun FeedScreen(
                 item(key = "hdr_$dayLabel") {
                     Text(
                         text = dayLabel,
-                        color = SpoolColors.Dim,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.9.sp,
-                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
+                        color = SpoolColors.Muted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 4.dp)
                     )
                 }
                 items(dayItems, key = { it.id }) { item ->
                     val expanded = expandedId == item.id
-                    Surface(
-                        color = SpoolColors.Surface,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            when {
-                                expanded -> SpoolColors.LineBright
-                                item.isDeleted -> SpoolColors.Red.copy(alpha = 0.25f)
-                                else -> SpoolColors.Line
-                            }
-                        ),
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(if (expanded) SpoolColors.Surface else Color.Transparent)
                             .animateContentSize()
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 expandedId = if (expanded) null else item.id
                             }
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AvatarBadge(label = item.appLabel, seed = item.packageName)
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = item.title,
-                                            color = SpoolColors.Text,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = formatCompactTime(context, item.postedAt),
-                                            color = SpoolColors.Muted,
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                    Spacer(Modifier.height(3.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (item.isDeleted) {
-                                            DeletedBadge()
-                                            Spacer(Modifier.width(6.dp))
-                                        }
-                                        Text(
-                                            text = item.text,
-                                            color = if (expanded) SpoolColors.Text else SpoolColors.Muted,
-                                            fontSize = 12.5.sp,
-                                            maxLines = if (expanded) Int.MAX_VALUE else 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = if (item.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                                    contentDescription = "Star",
-                                    tint = if (item.isStarred) SpoolColors.Amber else SpoolColors.Dim,
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clickable {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onToggleStar(item.id)
-                                        }
-                                )
-                            }
-
-                            if (expanded) {
-                                Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AvatarBadge(label = item.appLabel, seed = item.packageName, size = 46.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = item.appLabel,
-                                        color = SpoolColors.Dim,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        text = item.title,
+                                        color = SpoolColors.Text,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        MiniActionPill(Icons.Rounded.ContentCopy, "Copy", SpoolColors.Blue) {
-                                            onCopyText(item.text)
-                                        }
-                                        MiniActionPill(Icons.Rounded.DeleteOutline, "Delete", SpoolColors.Red) {
-                                            expandedId = null
-                                            onDeleteItem(item.id)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = formatCompactTime(context, item.postedAt),
+                                        color = if (item.isDeleted) SpoolColors.Red else SpoolColors.Muted,
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (item.isDeleted) {
+                                        DeletedBadge()
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        text = item.text,
+                                        color = if (expanded) SpoolColors.Text else SpoolColors.Muted,
+                                        fontSize = 13.5.sp,
+                                        maxLines = if (expanded) Int.MAX_VALUE else 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (expanded) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(item.appLabel, color = SpoolColors.Dim, fontSize = 11.5.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MiniActionPill(Icons.Rounded.ContentCopy, "Copy", SpoolColors.Accent) {
+                                                onCopyText(item.text)
+                                            }
+                                            MiniActionPill(Icons.Rounded.DeleteOutline, "Delete", SpoolColors.Red) {
+                                                expandedId = null
+                                                onDeleteItem(item.id)
+                                            }
                                         }
                                     }
                                 }
                             }
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = if (item.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                contentDescription = "Star",
+                                tint = if (item.isStarred) SpoolColors.Amber else SpoolColors.Dim,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleStar(item.id)
+                                    }
+                            )
                         }
+                        HorizontalDivider(
+                            color = SpoolColors.LineSoft,
+                            thickness = 0.7.dp,
+                            modifier = Modifier.padding(start = 76.dp)
+                        )
                     }
                 }
             }
@@ -200,7 +191,7 @@ fun FeedScreen(
 
 @Composable
 private fun MiniActionPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     tint: Color,
     onClick: () -> Unit
@@ -208,13 +199,13 @@ private fun MiniActionPill(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = 0.12f))
+            .background(tint.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(4.dp))
-        Text(label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = tint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -21,11 +21,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +39,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.notispool.app.ui.components.SmallIconButton
 import com.notispool.app.ui.theme.SpoolColors
 import com.notispool.app.util.LogEntry
 import com.notispool.app.util.LogLevel
@@ -67,19 +68,25 @@ fun LogsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .background(SpoolColors.Bar)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SmallIconButton(Icons.Rounded.ArrowBackIosNew, "Back", onBack)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Logs", color = SpoolColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("${entries.size} events", color = SpoolColors.Muted, fontSize = 11.sp)
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = SpoolColors.Text)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallIconButton(Icons.Rounded.ContentCopy, "Copy logs", onCopy)
-                SmallIconButton(Icons.Rounded.Share, "Share logs", onShare)
-                SmallIconButton(Icons.Rounded.DeleteOutline, "Clear logs", onClear)
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Diagnostic logs", color = SpoolColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                Text("${entries.size} events", color = SpoolColors.Muted, fontSize = 11.5.sp)
+            }
+            IconButton(onClick = onCopy) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = SpoolColors.Text)
+            }
+            IconButton(onClick = onShare) {
+                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = SpoolColors.Text)
+            }
+            IconButton(onClick = onClear) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear", tint = SpoolColors.Text)
             }
         }
         HorizontalDivider(color = SpoolColors.Line, thickness = 1.dp)

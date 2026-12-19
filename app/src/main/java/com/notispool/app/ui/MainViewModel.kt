@@ -53,6 +53,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _logsOpen = MutableStateFlow(false)
     val logsOpen: StateFlow<Boolean> = _logsOpen.asStateFlow()
 
+    private val _settingsOpen = MutableStateFlow(false)
+    val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
+
     val totalCount: StateFlow<Int> = repo.observeTotalCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
@@ -162,6 +165,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeLogs() {
         _logsOpen.value = false
+    }
+
+    fun openSettings() {
+        _settingsOpen.value = true
+    }
+
+    fun closeSettings() {
+        _settingsOpen.value = false
+    }
+
+    fun openSettings() {
+        _settingsOpen.value = true
+    }
+
+    fun closeSettings() {
+        _settingsOpen.value = false
     }
 
     fun acceptDisclosure() = repo.setDisclosureAccepted(true)
