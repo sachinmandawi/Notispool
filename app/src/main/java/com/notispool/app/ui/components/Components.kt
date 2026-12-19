@@ -79,6 +79,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -112,6 +114,18 @@ private val tagSeeds = listOf(
 
 fun accentForSeed(seed: String): Color =
     tagSeeds[abs(seed.hashCode()) % tagSeeds.size]
+
+/**
+ * Blocks taps and drags on full-screen overlay screens from leaking through
+ * to underlying tabs stacked in the root Box.
+ */
+fun Modifier.consumeOverlayTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+        }
+    }
+}
 
 fun formatExactTime(hour24: Int, minute: Int): String {
     val amPm = if (hour24 < 12) "AM" else "PM"

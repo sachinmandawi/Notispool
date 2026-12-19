@@ -64,6 +64,7 @@ import com.notispool.app.ui.components.SpoolDialogActionRow
 import com.notispool.app.ui.components.SpoolEmblem
 import com.notispool.app.ui.components.SpoolSwitch
 import com.notispool.app.ui.components.ThemeSelectorRow
+import com.notispool.app.ui.components.consumeOverlayTouches
 import com.notispool.app.ui.components.formatExactTime
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
 
@@ -113,6 +114,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
+            .consumeOverlayTouches()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {

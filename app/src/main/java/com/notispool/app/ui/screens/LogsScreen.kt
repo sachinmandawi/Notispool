@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.notispool.app.ui.components.consumeOverlayTouches
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import com.notispool.app.util.LogEntry
 import com.notispool.app.util.LogLevel
@@ -60,6 +61,7 @@ fun LogsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
+            .consumeOverlayTouches()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {

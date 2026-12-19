@@ -72,6 +72,7 @@ import com.notispool.app.ui.OpenThread
 import com.notispool.app.ui.components.ChatAvatar
 import com.notispool.app.ui.components.SpoolConfirmDialog
 import com.notispool.app.ui.components.accentForSeed
+import com.notispool.app.ui.components.consumeOverlayTouches
 import com.notispool.app.ui.components.formatDayHeader
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import kotlinx.coroutines.launch
@@ -138,6 +139,7 @@ fun ThreadScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
+            .consumeOverlayTouches()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
