@@ -165,7 +165,7 @@ data class SpoolThemeSpec(
 private val NearBlack = Color(0xFF111111)
 
 object SpoolThemeCatalog {
-    const val LIGHT_DEFAULT = "spool_light"
+    const val LIGHT_DEFAULT = "sakura"
     const val DARK_DEFAULT = "spool_dark"
     const val AMOLED_ID = "spool_amoled"
 
@@ -251,7 +251,7 @@ object SpoolThemeCatalog {
     val lightThemes: List<SpoolThemeSpec> = listOf(
         seeded(
             id = "spool_light", name = "Spool Light", about = "Notispool's classic clean light palette",
-            dark = false, isDefault = true,
+            dark = false,
             bg = 0xFFFFFFFF, surface = 0xFFFFFFFF, card = 0xFFF7F8FA, variant = 0xFFEDEFF2,
             text = 0xFF111B21, muted = 0xFF54656F,
             primary = 0xFF1DAA61, secondary = 0xFF008069, tertiary = 0xFF6D4AFF,
@@ -354,7 +354,7 @@ object SpoolThemeCatalog {
         ),
         seeded(
             id = "sakura", name = "Sakura", about = "Soft cherry-blossom pink with a magenta accent",
-            dark = false,
+            dark = false, isDefault = true,
             bg = 0xFFFFF7F9, surface = 0xFFFFF7F9, card = 0xFFFFFFFF, variant = 0xFFFBE4EA,
             text = 0xFF3B1F2B, muted = 0xFF7F5A68,
             primary = 0xFFDB2777, secondary = 0xFFC026D3, tertiary = 0xFF7C3AED,

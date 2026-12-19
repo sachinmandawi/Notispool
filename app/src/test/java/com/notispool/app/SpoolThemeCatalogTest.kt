@@ -49,6 +49,11 @@ class SpoolThemeCatalogTest {
             assertNotNull("Missing theme $id", SpoolThemeCatalog.find(id))
         }
 
+        // Sakura is the default light theme.
+        assertEquals("sakura", SpoolThemeCatalog.LIGHT_DEFAULT)
+        assertEquals("sakura", SpoolThemeCatalog.defaultFor(dark = false).id)
+        assertTrue(SpoolThemeCatalog.defaultFor(dark = false).isDefault)
+
         // Cross-side fallback guarantees dark lookup never returns a light theme.
         assertTrue(SpoolThemeCatalog.resolveFor("sakura", dark = true).dark)
         assertTrue(!SpoolThemeCatalog.resolveFor("dracula", dark = false).dark)

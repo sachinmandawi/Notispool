@@ -24,7 +24,7 @@ data class VaultSettings(
     val retentionDays: Int = 30,
     val digestHour: Int = 20,
     val digestMinute: Int = 0,
-    val themeMode: ThemeMode = ThemeMode.DARK,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
     val lightThemeId: String = SpoolThemeCatalog.LIGHT_DEFAULT,
     val darkThemeId: String = SpoolThemeCatalog.DARK_DEFAULT
 )
@@ -36,12 +36,12 @@ class VaultPrefs(context: Context) {
     val settings: StateFlow<VaultSettings> = _settings.asStateFlow()
 
     private fun readSettings(): VaultSettings {
-        val rawTheme = prefs.getString(KEY_THEME, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
+        val rawTheme = prefs.getString(KEY_THEME, ThemeMode.LIGHT.name) ?: ThemeMode.LIGHT.name
         val migratedAmoled = rawTheme.equals("AMOLED", ignoreCase = true)
         val theme = if (migratedAmoled) {
             ThemeMode.DARK
         } else {
-            runCatching { ThemeMode.valueOf(rawTheme) }.getOrDefault(ThemeMode.DARK)
+            runCatching { ThemeMode.valueOf(rawTheme) }.getOrDefault(ThemeMode.LIGHT)
         }
         val savedLightId = prefs.getString(KEY_LIGHT_THEME_ID, null)
             ?.takeIf { SpoolThemeCatalog.find(it)?.dark == false }
@@ -83,11 +83,11 @@ class VaultPrefs(context: Context) {
 
     fun selectTheme(id: String, dark: Boolean) = update {
         if (dark) putString(KEY_DARK_THEME_ID, id) else putString(KEY_LIGHT_THEME_ID, id)
-        val currentRaw = prefs.getString(KEY_THEME, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
+        val currentRaw = prefs.getString(KEY_THEME, ThemeMode.LIGHT.name) ?: ThemeMode.LIGHT.name
         val currentMode = if (currentRaw.equals("AMOLED", ignoreCase = true)) {
             ThemeMode.DARK
         } else {
-            runCatching { ThemeMode.valueOf(currentRaw) }.getOrDefault(ThemeMode.DARK)
+            runCatching { ThemeMode.valueOf(currentRaw) }.getOrDefault(ThemeMode.LIGHT)
         }
         // Keep Auto following the system; switch fixed/Material modes to the picked side so it shows right away.
         if (currentMode != ThemeMode.SYSTEM) {

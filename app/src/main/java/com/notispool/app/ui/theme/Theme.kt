@@ -51,15 +51,15 @@ data class ResolvedSpoolTheme(
 val DarkPalette: SpoolPalette = SpoolThemeCatalog.defaultFor(dark = true).toSpoolPalette()
 val LightPalette: SpoolPalette = SpoolThemeCatalog.defaultFor(dark = false).toSpoolPalette()
 
-val LocalSpoolColors = staticCompositionLocalOf { DarkPalette }
+val LocalSpoolColors = staticCompositionLocalOf { LightPalette }
 val LocalSpoolThemeMeta = staticCompositionLocalOf {
     ResolvedSpoolTheme(
-        palette = DarkPalette,
-        scheme = SpoolThemeCatalog.defaultFor(dark = true).toColorScheme(),
-        themeId = SpoolThemeCatalog.DARK_DEFAULT,
-        isDark = true,
+        palette = LightPalette,
+        scheme = SpoolThemeCatalog.defaultFor(dark = false).toColorScheme(),
+        themeId = SpoolThemeCatalog.LIGHT_DEFAULT,
+        isDark = false,
         hasArt = false,
-        displayName = "Spool Dark"
+        displayName = "Sakura"
     )
 }
 
