@@ -3,6 +3,7 @@ package com.notispool.app.service
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -31,6 +32,10 @@ class NotiListenerService : NotificationListenerService() {
         _isConnected.value = true
         val activeCount = runCatching { activeNotifications?.size ?: 0 }.getOrDefault(-1)
         SpoolLogger.s("Listener", "CONNECTED (activeNotifications=$activeCount)")
+        val app = application as? NotispoolApp
+        if (app?.repository?.settings?.value?.keepAliveEnabled == true) {
+            KeepAliveService.start(this)
+        }
     }
 
     override fun onListenerDisconnected() {
@@ -223,6 +228,9 @@ class NotiListenerService : NotificationListenerService() {
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
+        @Volatile
+        private var lastForceRebindAtMs = 0L
+
         fun isEnabled(context: Context): Boolean {
             return runCatching {
                 val flat = Settings.Secure.getString(
@@ -245,6 +253,31 @@ class NotiListenerService : NotificationListenerService() {
                 SpoolLogger.i("Listener", "requestRebind() sent")
             }.onFailure {
                 SpoolLogger.e("Listener", "requestRebind() failed", it)
+            }
+        }
+
+        fun forceRebind(context: Context, ignoreCooldown: Boolean = false) {
+            val now = System.currentTimeMillis()
+            if (!ignoreCooldown && now - lastForceRebindAtMs < 5_000L) return
+            lastForceRebindAtMs = now
+
+            runCatching {
+                val cn = ComponentName(context.applicationContext, NotiListenerService::class.java)
+                val pm = context.applicationContext.packageManager
+                pm.setComponentEnabledSetting(
+                    cn,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+                pm.setComponentEnabledSetting(
+                    cn,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+                requestRebind(cn)
+                SpoolLogger.w("Listener", "FORCE_REBIND component toggle executed")
+            }.onFailure {
+                SpoolLogger.e("Listener", "FORCE_REBIND failed", it)
             }
         }
     }

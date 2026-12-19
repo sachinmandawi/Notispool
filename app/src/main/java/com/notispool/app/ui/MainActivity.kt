@@ -3,6 +3,7 @@ package com.notispool.app.ui
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -53,8 +54,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.notispool.app.security.BiometricGate
+import com.notispool.app.service.KeepAliveService
 import com.notispool.app.service.NotiListenerService
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.notispool.app.ui.components.FilterChipsRow
 import com.notispool.app.ui.components.SpoolBottomBar
 import com.notispool.app.ui.components.SpoolTopBar
@@ -84,7 +89,7 @@ class MainActivity : FragmentActivity() {
         if (intent?.getStringExtra(EXTRA_OPEN_TAB) == "digest") {
             viewModel.selectTab(VaultTab.DIGEST)
         }
-        refreshListenerState()
+        permEnabled = NotiListenerService.isEnabled(this)
         locked = viewModel.settings.value.biometricLockEnabled && BiometricGate.canAuthenticate(this)
 
         setContent {
@@ -137,9 +142,10 @@ class MainActivity : FragmentActivity() {
                             onShare = { shareLogs(listenerConnected, totalCount) },
                             onClear = SpoolLogger::clear,
                             onRebind = {
-                                NotiListenerService.requestRebindSafe(this@MainActivity)
-                                Toast.makeText(this@MainActivity, "Rebind requested", Toast.LENGTH_SHORT).show()
+                                NotiListenerService.forceRebind(this@MainActivity, ignoreCooldown = true)
+                                Toast.makeText(this@MainActivity, "Force rebind triggered", Toast.LENGTH_SHORT).show()
                             },
+                            onOpenAutostart = ::openAutostartSettings,
                             onOpenSettings = ::openListenerSettings,
                             onOpenAppInfo = ::openAppInfo
                         )
@@ -161,7 +167,7 @@ class MainActivity : FragmentActivity() {
                                 listenerConnected = listenerConnected,
                                 onStatusClick = {
                                     if (permEnabled && listenerConnected) viewModel.openLogs()
-                                    else if (permEnabled) NotiListenerService.requestRebindSafe(this@MainActivity).also {
+                                    else if (permEnabled) NotiListenerService.forceRebind(this@MainActivity, ignoreCooldown = true).also {
                                         viewModel.openLogs()
                                     }
                                     else openListenerSettings()
@@ -240,9 +246,15 @@ class MainActivity : FragmentActivity() {
                                                 viewModel.setBiometricLock(enabled)
                                             }
                                         },
+                                        onToggleKeepAlive = { enabled ->
+                                            viewModel.setKeepAliveEnabled(enabled)
+                                            if (enabled && permEnabled) KeepAliveService.start(this@MainActivity)
+                                            else KeepAliveService.stop(this@MainActivity)
+                                        },
                                         onCycleRetention = viewModel::cycleRetentionDays,
                                         onCycleDigestTime = viewModel::cycleDigestTime,
                                         onOpenLogs = viewModel::openLogs,
+                                        onOpenAutostart = ::openAutostartSettings,
                                         onOpenBatterySettings = ::openBatterySettings
                                     )
                                 }
@@ -270,8 +282,21 @@ class MainActivity : FragmentActivity() {
         permEnabled = enabled
         val connected = NotiListenerService.isConnected.value
         SpoolLogger.i("State", "permEnabled=$enabled listenerConnected=$connected")
+
+        if (enabled && viewModel.settings.value.keepAliveEnabled) {
+            KeepAliveService.start(this)
+        } else {
+            KeepAliveService.stop(this)
+        }
+
         if (enabled && !connected) {
             NotiListenerService.requestRebindSafe(this)
+            lifecycleScope.launch {
+                delay(1200L)
+                if (!NotiListenerService.isConnected.value && NotiListenerService.isEnabled(this@MainActivity)) {
+                    NotiListenerService.forceRebind(this@MainActivity)
+                }
+            }
         }
     }
 
@@ -321,6 +346,30 @@ class MainActivity : FragmentActivity() {
             data = Uri.fromParts("package", packageName, null)
         }
         startActivity(intent)
+    }
+
+    private fun openAutostartSettings() {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+        )
+        for (cn in candidates) {
+            val intent = Intent().apply {
+                component = cn
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val opened = runCatching { startActivity(intent) }.isSuccess
+            if (opened) {
+                SpoolLogger.i("UI", "Opened OEM Autostart: ${cn.className}")
+                return
+            }
+        }
+        SpoolLogger.w("UI", "OEM Autostart screen not found, opening App Info")
+        openAppInfo()
     }
 
     companion object {

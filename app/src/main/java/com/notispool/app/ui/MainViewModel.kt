@@ -180,6 +180,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.setBiometricLockEnabled(enabled)
     }
 
+    fun setKeepAliveEnabled(enabled: Boolean) {
+        repo.setKeepAliveEnabled(enabled)
+    }
+
     fun cycleRetentionDays() {
         val next = when (settings.value.retentionDays) {
             7 -> 30

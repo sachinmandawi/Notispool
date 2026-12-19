@@ -95,6 +95,7 @@ class VaultRepository(
 
     fun setDisclosureAccepted(accepted: Boolean) = prefs.setDisclosureAccepted(accepted)
     fun setBiometricLockEnabled(enabled: Boolean) = prefs.setBiometricLockEnabled(enabled)
+    fun setKeepAliveEnabled(enabled: Boolean) = prefs.setKeepAliveEnabled(enabled)
     fun setRetentionDays(days: Int) = prefs.setRetentionDays(days)
     fun setDigestTime(hour: Int, minute: Int) = prefs.setDigestTime(hour, minute)
 

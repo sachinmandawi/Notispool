@@ -53,6 +53,7 @@ fun LogsScreen(
     onShare: () -> Unit,
     onClear: () -> Unit,
     onRebind: () -> Unit,
+    onOpenAutostart: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAppInfo: () -> Unit
 ) {
@@ -110,24 +111,41 @@ fun LogsScreen(
         }
 
         if (!permEnabled || !listenerConnected) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp)
                     .padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ActionChip(
-                    label = if (permEnabled) "Rebind Service" else "Enable Access",
-                    tint = SpoolColors.Accent,
-                    modifier = Modifier.weight(1f),
-                    onClick = if (permEnabled) onRebind else onOpenSettings
-                )
-                ActionChip(
-                    label = "App Info (Restricted)",
-                    tint = SpoolColors.Amber,
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenAppInfo
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ActionChip(
+                        label = if (permEnabled) "Force Rebind" else "Enable Access",
+                        tint = SpoolColors.Accent,
+                        modifier = Modifier.weight(1f),
+                        onClick = if (permEnabled) onRebind else onOpenSettings
+                    )
+                    ActionChip(
+                        label = "Autostart",
+                        tint = SpoolColors.Blue,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenAutostart
+                    )
+                    ActionChip(
+                        label = "App Info",
+                        tint = SpoolColors.Amber,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenAppInfo
+                    )
+                }
+                Text(
+                    text = "HyperOS / MIUI: Autostart ON • Battery No restrictions • Lock in Recents",
+                    color = SpoolColors.Muted,
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
         }

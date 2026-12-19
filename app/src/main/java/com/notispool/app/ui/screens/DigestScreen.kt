@@ -43,9 +43,11 @@ fun DigestScreen(
     settings: VaultSettings,
     onToggleMute: (String, Boolean) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
+    onToggleKeepAlive: (Boolean) -> Unit,
     onCycleRetention: () -> Unit,
     onCycleDigestTime: () -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenAutostart: () -> Unit,
     onOpenBatterySettings: () -> Unit
 ) {
     val timeLabel = formatDigestHour(settings.digestHour)
@@ -179,6 +181,38 @@ fun DigestScreen(
                     )
                 }
             }
+        }
+        item {
+            Surface(
+                color = SpoolColors.Surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, SpoolColors.Line),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("Keep-alive guard", color = SpoolColors.Text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Prevents OEM background kill", color = SpoolColors.Muted, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = settings.keepAliveEnabled,
+                        onCheckedChange = onToggleKeepAlive,
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = SpoolColors.Accent,
+                            checkedThumbColor = Color.White,
+                            uncheckedTrackColor = Color(0xFF2A2F3D),
+                            uncheckedBorderColor = Color.Transparent
+                        )
+                    )
+                }
+            }
+        }
+        item {
+            SettingPillRow("Autostart permission", "Open", onOpenAutostart)
         }
         item {
             SettingPillRow("Keep alive (Battery)", "Open", onOpenBatterySettings)
