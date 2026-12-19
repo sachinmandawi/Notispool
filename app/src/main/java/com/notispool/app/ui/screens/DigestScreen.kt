@@ -65,6 +65,7 @@ import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.components.formatExactTime
 import com.notispool.app.ui.components.formatTimeCountdown
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
 import java.util.Calendar
 
 data class DayBarStat(val label: String, val count: Int, val isToday: Boolean)
@@ -100,6 +101,7 @@ fun DigestScreen(
     onMarkMutedRead: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
+    val hasArt = SpoolThemeMetaCurrent.hasArt
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
 
@@ -134,7 +136,7 @@ fun DigestScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(c.surface)
+                    .background(if (hasArt) c.surface.copy(alpha = 0.86f) else c.surface)
                     .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
                     .padding(12.dp)
             ) {
@@ -341,7 +343,7 @@ fun DigestScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(c.surface)
+                            .background(if (hasArt) c.surface.copy(alpha = 0.86f) else c.surface)
                             .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
                             .padding(14.dp)
                     ) {
@@ -580,6 +582,7 @@ private fun SectionLabel(title: String, modifier: Modifier = Modifier) {
 @Composable
 private fun CategoryMixSection(stats: List<CategoryStat>) {
     val c = SpoolPaletteCurrent
+    val hasArt = SpoolThemeMetaCurrent.hasArt
     val total = remember(stats) { stats.sumOf { it.count }.coerceAtLeast(1) }
 
     fun colorFor(cat: String): Pair<String, Color> = when (cat) {
@@ -595,7 +598,7 @@ private fun CategoryMixSection(stats: List<CategoryStat>) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(c.surface)
+            .background(if (hasArt) c.surface.copy(alpha = 0.86f) else c.surface)
             .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
             .padding(14.dp)
     ) {

@@ -1,47 +1,33 @@
 package com.notispool.app.ui.theme
 
-import android.util.LruCache
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.PI
-import kotlin.math.max
 import kotlin.math.sin
 
 /**
  * Procedural Canvas wallpapers ported from AntiGem's 18 illustrated "world" themes
- * (7 light + 11 dark). Rendered off the main thread into LRU caches for smooth scrolling.
+ * (7 light + 11 dark). Recorded into offscreen GPU graphics layers on Frame 1 for
+ * instant rendering with zero blank flash and zero redraw cost during scrolling.
  */
 fun themeHasArt(id: String): Boolean = artOf(id) != null
 
@@ -69,47 +55,32 @@ private fun artOf(id: String): (DrawScope.() -> Unit)? = when (id) {
     else -> null
 }
 
-private val cardArtCache = object : LruCache<String, ImageBitmap>(12 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
-}
-
-@Volatile
-private var screenArtCache: Pair<String, ImageBitmap>? = null
-
 @Composable
 fun Modifier.themeCardWallpaper(spec: SpoolThemeSpec): Modifier {
     val art = artOf(spec.id) ?: return this
     val density = LocalDensity.current
     val screenWidth = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }.coerceAtLeast(1f)
-    var cardSize by remember { mutableStateOf(IntSize.Zero) }
-    val ready = remember { mutableIntStateOf(0) }
-    val key = "${spec.id}|${cardSize.width}x${cardSize.height}|${screenWidth.toInt()}|${density.density}"
-
-    LaunchedEffect(key) {
-        if (cardSize.width <= 0 || cardSize.height <= 0) return@LaunchedEffect
-        if (cardArtCache.get(key) != null) return@LaunchedEffect
-        val size = cardSize
-        val base = spec.bgColor
-        try {
-            val bmp = withContext(Dispatchers.Default) {
-                renderCardArt(size, density, base, art, screenWidth)
+    return this.then(
+        remember(spec.id, spec.bg, screenWidth) {
+            Modifier.drawWithCache {
+                val layer = obtainGraphicsLayer()
+                layer.compositingStrategy = CompositingStrategy.Offscreen
+                val w = size.width.toInt().coerceAtLeast(1)
+                val h = size.height.toInt().coerceAtLeast(1)
+                layer.record(size = IntSize(w, h)) {
+                    drawRect(spec.bgColor)
+                    val s = size.width / screenWidth
+                    val own = drawContext.size
+                    scale(s, s, pivot = Offset.Zero) {
+                        drawContext.size = Size(screenWidth, own.height / s)
+                        art()
+                        drawContext.size = own
+                    }
+                }
+                onDrawBehind { drawLayer(layer) }
             }
-            cardArtCache.put(key, bmp)
-            ready.intValue++
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // Keep plain card background on any rendering/OOM failure.
         }
-    }
-
-    return this
-        .onSizeChanged { cardSize = it }
-        .drawBehind {
-            ready.intValue
-            val k = "${spec.id}|${size.width.toInt()}x${size.height.toInt()}|${screenWidth.toInt()}|${density.density}"
-            cardArtCache.get(k)?.let { drawImage(it) }
-        }
+    )
 }
 
 @Composable
@@ -119,89 +90,24 @@ fun Modifier.spoolScreenWallpaper(
     alpha: Float = 1f
 ): Modifier {
     val art = artOf(themeId) ?: return this
-    val density = LocalDensity.current
-    var areaSize by remember { mutableStateOf(IntSize.Zero) }
-    val ready = remember { mutableIntStateOf(0) }
-    val key = "$themeId|${areaSize.width}x${areaSize.height}|${baseColor.value}|${density.density}"
-
-    LaunchedEffect(key) {
-        if (areaSize.width <= 0 || areaSize.height <= 0) return@LaunchedEffect
-        if (screenArtCache?.first == key) return@LaunchedEffect
-        val size = areaSize
-        try {
-            val bmp = withContext(Dispatchers.Default) {
-                renderScreenArt(size, density, baseColor, art)
-            }
-            screenArtCache = key to bmp
-            ready.intValue++
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // Leave plain background visible on OOM/error.
-        }
-    }
-
-    return this
-        .onSizeChanged { areaSize = it }
-        .drawBehind {
-            ready.intValue
-            val cached = screenArtCache
-            if (cached != null && cached.first.startsWith("$themeId|")) {
-                val img = cached.second
-                val s = max(size.width / img.width.toFloat(), size.height / img.height.toFloat()).coerceAtLeast(1f)
-                drawImage(
-                    image = img,
-                    dstSize = IntSize((img.width * s).toInt(), (img.height * s).toInt()),
-                    alpha = alpha,
-                    filterQuality = FilterQuality.Low
-                )
+    return this.then(
+        remember(themeId, baseColor, alpha) {
+            Modifier.drawWithCache {
+                val layer = obtainGraphicsLayer()
+                layer.compositingStrategy = CompositingStrategy.Offscreen
+                val w = size.width.toInt().coerceAtLeast(1)
+                val h = size.height.toInt().coerceAtLeast(1)
+                layer.record(size = IntSize(w, h)) {
+                    drawRect(baseColor)
+                    art()
+                    if (alpha < 1f) {
+                        drawRect(baseColor.copy(alpha = (1f - alpha).coerceIn(0f, 1f)))
+                    }
+                }
+                onDrawBehind { drawLayer(layer) }
             }
         }
-}
-
-private fun renderScreenArt(
-    size: IntSize,
-    density: Density,
-    base: Color,
-    art: DrawScope.() -> Unit
-): ImageBitmap {
-    val image = ImageBitmap(size.width.coerceAtLeast(1), size.height.coerceAtLeast(1))
-    CanvasDrawScope().draw(
-        density,
-        LayoutDirection.Ltr,
-        Canvas(image),
-        Size(image.width.toFloat(), image.height.toFloat())
-    ) {
-        drawRect(base)
-        art()
-    }
-    return image
-}
-
-private fun renderCardArt(
-    size: IntSize,
-    density: Density,
-    base: Color,
-    art: DrawScope.() -> Unit,
-    screenWidth: Float
-): ImageBitmap {
-    val image = ImageBitmap(size.width.coerceAtLeast(1), size.height.coerceAtLeast(1))
-    CanvasDrawScope().draw(
-        density,
-        LayoutDirection.Ltr,
-        Canvas(image),
-        Size(image.width.toFloat(), image.height.toFloat())
-    ) {
-        drawRect(base)
-        val s = this.size.width / screenWidth
-        val own = drawContext.size
-        scale(s, s, pivot = Offset.Zero) {
-            drawContext.size = Size(screenWidth, own.height / s)
-            art()
-            drawContext.size = own
-        }
-    }
-    return image
+    )
 }
 
 // ---------------------------------------------------------------------------

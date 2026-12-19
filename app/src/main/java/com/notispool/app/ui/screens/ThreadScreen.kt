@@ -150,10 +150,22 @@ fun ThreadScreen(
         }
     }
 
+    val themeMeta = SpoolThemeMetaCurrent
+    val threadWallpaperMod = if (themeMeta.hasArt) {
+        Modifier.spoolScreenWallpaper(
+            themeId = themeMeta.themeId,
+            baseColor = c.bg,
+            alpha = 1f
+        )
+    } else {
+        Modifier
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
+            .then(threadWallpaperMod)
             .consumeOverlayTouches()
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -161,7 +173,7 @@ fun ThreadScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(c.surface)
+                .background(if (themeMeta.hasArt) Color.Transparent else c.surface)
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -279,20 +291,12 @@ fun ThreadScreen(
                 }
             }
         }
-        HorizontalDivider(color = c.lineSoft, thickness = 1.dp)
+        HorizontalDivider(
+            color = if (themeMeta.hasArt) c.lineSoft.copy(alpha = 0.4f) else c.lineSoft,
+            thickness = 1.dp
+        )
 
-        val themeMeta = SpoolThemeMetaCurrent
-        val threadWallpaperMod = if (themeMeta.hasArt) {
-            Modifier.spoolScreenWallpaper(
-                themeId = themeMeta.themeId,
-                baseColor = c.bg,
-                alpha = 1f
-            )
-        } else {
-            Modifier
-        }
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(c.bg).then(threadWallpaperMod)) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (!themeMeta.hasArt) {
                 ChatWallpaperPattern(patternColor = c.wallpaperPattern, modifier = Modifier.fillMaxSize())
             }

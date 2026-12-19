@@ -112,6 +112,7 @@ import com.notispool.app.domain.CategoryClassifier
 import com.notispool.app.ui.VaultFilter
 import com.notispool.app.ui.VaultTab
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
 import com.notispool.app.util.AppIconCache
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -514,11 +515,12 @@ fun SpoolHeader(
     onMenuClick: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
+    val hasArt = SpoolThemeMetaCurrent.hasArt
     val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(c.bar)
+            .background(if (hasArt) Color.Transparent else c.bar)
             .padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -753,14 +755,18 @@ fun SpoolBottomBar(
     modifier: Modifier = Modifier
 ) {
     val c = SpoolPaletteCurrent
+    val hasArt = SpoolThemeMetaCurrent.hasArt
     val haptics = LocalHapticFeedback.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(c.dockBg)
+            .background(if (hasArt) c.dockBg.copy(alpha = 0.28f) else c.dockBg)
             .navigationBarsPadding()
     ) {
-        HorizontalDivider(color = c.lineSoft, thickness = 0.8.dp)
+        HorizontalDivider(
+            color = if (hasArt) c.lineSoft.copy(alpha = 0.35f) else c.lineSoft,
+            thickness = 0.8.dp
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()

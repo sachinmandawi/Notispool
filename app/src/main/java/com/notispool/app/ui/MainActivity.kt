@@ -321,7 +321,7 @@ class MainActivity : FragmentActivity() {
                     Modifier.spoolScreenWallpaper(
                         themeId = themeMeta.themeId,
                         baseColor = c.bg,
-                        alpha = 0.88f
+                        alpha = 1f
                     )
                 } else {
                     Modifier

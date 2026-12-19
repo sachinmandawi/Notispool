@@ -113,6 +113,7 @@ import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import com.notispool.app.ui.theme.SpoolThemeCatalog
 import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
 import com.notispool.app.ui.theme.SpoolThemeSpec
+import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.UpdateChecker
 import com.notispool.app.util.UpdateOutcome
 import kotlinx.coroutines.delay
@@ -200,10 +201,18 @@ fun SettingsScreen(
         else -> "Notification access off" to c.coral
     }
 
+    val activeMeta = SpoolThemeMetaCurrent
+    val settingsWallpaperMod = if (activeMeta.hasArt) {
+        Modifier.spoolScreenWallpaper(themeId = activeMeta.themeId, baseColor = c.bg, alpha = 1f)
+    } else {
+        Modifier
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
+            .then(settingsWallpaperMod)
             .consumeOverlayTouches()
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -211,7 +220,7 @@ fun SettingsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(c.bar)
+                .background(if (activeMeta.hasArt) Color.Transparent else c.bar)
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -225,7 +234,10 @@ fun SettingsScreen(
             Spacer(Modifier.width(4.dp))
             Text(activePage.title, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
-        HorizontalDivider(color = c.lineSoft, thickness = 1.dp)
+        HorizontalDivider(
+            color = if (activeMeta.hasArt) c.lineSoft.copy(alpha = 0.4f) else c.lineSoft,
+            thickness = 1.dp
+        )
 
         AnimatedContent(
             targetState = activePage,
@@ -1112,13 +1124,14 @@ private fun CategoryLabel(text: String) {
 @Composable
 private fun CategoryGroupCard(content: @Composable ColumnScope.() -> Unit) {
     val c = SpoolPaletteCurrent
+    val hasArt = SpoolThemeMetaCurrent.hasArt
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(c.surface)
-            .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp)),
+            .background(if (hasArt) c.surface.copy(alpha = 0.84f) else c.surface)
+            .border(0.8.dp, if (hasArt) c.lineSoft.copy(alpha = 0.65f) else c.lineSoft, RoundedCornerShape(16.dp)),
         content = content
     )
 }

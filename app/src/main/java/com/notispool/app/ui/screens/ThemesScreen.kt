@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import com.notispool.app.ui.theme.SpoolThemeCatalog
+import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
 import com.notispool.app.ui.theme.SpoolThemeSpec
 import com.notispool.app.ui.theme.themeCardWallpaper
 
@@ -177,11 +178,12 @@ private fun ModeCard(
     onClick: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
+    val hasArt = SpoolThemeMetaCurrent.hasArt
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier
             .clip(shape)
-            .background(if (selected) c.pillActive else c.surface)
+            .background(if (selected) c.pillActive else if (hasArt) c.surface.copy(alpha = 0.84f) else c.surface)
             .border(if (selected) 1.5.dp else 1.dp, if (selected) c.accent else c.lineSoft, shape)
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 6.dp),
@@ -244,12 +246,13 @@ private fun ThemePreviewCard(
     onClick: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
+    val hasArt = SpoolThemeMetaCurrent.hasArt
     val shape = RoundedCornerShape(14.dp)
 
     Column(
         modifier = modifier
             .clip(shape)
-            .background(c.surface)
+            .background(if (hasArt) c.surface.copy(alpha = 0.88f) else c.surface)
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) c.accent else c.lineSoft,
@@ -260,7 +263,7 @@ private fun ThemePreviewCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(84.dp)
+                .height(88.dp)
                 .background(spec.bgColor)
                 .themeCardWallpaper(spec)
                 .padding(8.dp)
@@ -268,7 +271,7 @@ private fun ThemePreviewCard(
             // Mini card with 2 skeleton text lines and accent pill button
             Column(
                 modifier = Modifier
-                    .fillMaxWidth(0.72f)
+                    .fillMaxWidth(0.66f)
                     .clip(RoundedCornerShape(8.dp))
                     .background(spec.cardColor)
                     .padding(7.dp),

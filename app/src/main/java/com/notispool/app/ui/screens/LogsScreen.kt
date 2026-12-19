@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.ui.components.consumeOverlayTouches
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
+import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.LogEntry
 import com.notispool.app.util.LogLevel
 
@@ -57,10 +59,17 @@ fun LogsScreen(
     onOpenAppInfo: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
+    val themeMeta = SpoolThemeMetaCurrent
+    val logsWallpaperMod = if (themeMeta.hasArt) {
+        Modifier.spoolScreenWallpaper(themeId = themeMeta.themeId, baseColor = c.bg, alpha = 1f)
+    } else {
+        Modifier
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
+            .then(logsWallpaperMod)
             .consumeOverlayTouches()
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -68,7 +77,7 @@ fun LogsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(c.bar)
+                .background(if (themeMeta.hasArt) Color.Transparent else c.bar)
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -122,7 +131,7 @@ fun LogsScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(c.surface)
+                .background(if (themeMeta.hasArt) c.surface.copy(alpha = 0.86f) else c.surface)
                 .border(1.dp, c.line, RoundedCornerShape(14.dp)),
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
