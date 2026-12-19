@@ -7,7 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -33,15 +33,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material3.Icon
@@ -55,6 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,13 +67,15 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.security.BiometricGate
 import com.notispool.app.service.KeepAliveService
 import com.notispool.app.service.NotiListenerService
-import com.notispool.app.ui.components.FilterChipsRow
-import com.notispool.app.ui.components.SpoolBottomNavBar
-import com.notispool.app.ui.components.SpoolSearchBar
-import com.notispool.app.ui.components.SpoolTopBar
+import com.notispool.app.ui.components.SpoolCapsuleDock
+import com.notispool.app.ui.components.SpoolFilterRow
+import com.notispool.app.ui.components.SpoolHeader
+import com.notispool.app.ui.components.SpoolSearchField
+import com.notispool.app.ui.screens.AppsScreen
 import com.notispool.app.ui.screens.ChatsScreen
 import com.notispool.app.ui.screens.DigestScreen
 import com.notispool.app.ui.screens.FeedScreen
@@ -77,7 +84,7 @@ import com.notispool.app.ui.screens.OnboardingScreen
 import com.notispool.app.ui.screens.SettingsScreen
 import com.notispool.app.ui.screens.ThreadScreen
 import com.notispool.app.ui.theme.NotispoolTheme
-import com.notispool.app.ui.theme.SpoolColors
+import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import com.notispool.app.util.SpoolLogger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -91,21 +98,39 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.parseColor("#0B141A")),
-            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#0B141A"))
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
 
-        if (intent?.getStringExtra(EXTRA_OPEN_TAB) == "digest") {
-            viewModel.selectTab(VaultTab.DIGEST)
-        }
+        handleLaunchIntent(intent)
         permEnabled = NotiListenerService.isEnabled(this)
         locked = viewModel.settings.value.biometricLockEnabled && BiometricGate.canAuthenticate(this)
 
         setContent {
-            NotispoolTheme {
-                val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val useDarkBars = when (settings.themeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.MATERIAL -> systemDark
+                else -> true
+            }
+
+            NotispoolTheme(themeMode = settings.themeMode) {
+                val c = SpoolPaletteCurrent
+                val bgArgb = c.bg.toArgb()
+
+                LaunchedEffect(useDarkBars, bgArgb) {
+                    val style = if (useDarkBars) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                }
+
                 val tab by viewModel.tab.collectAsStateWithLifecycle()
                 val filter by viewModel.filter.collectAsStateWithLifecycle()
+                val appFilter by viewModel.appFilter.collectAsStateWithLifecycle()
                 val query by viewModel.query.collectAsStateWithLifecycle()
                 val searchOpen by viewModel.searchOpen.collectAsStateWithLifecycle()
                 val openThread by viewModel.openThread.collectAsStateWithLifecycle()
@@ -117,8 +142,12 @@ class MainActivity : FragmentActivity() {
                 val totalCount by viewModel.totalCount.collectAsStateWithLifecycle()
                 val todayCount by viewModel.todayCount.collectAsStateWithLifecycle()
                 val deletedCount by viewModel.deletedCount.collectAsStateWithLifecycle()
+                val matchedCount by viewModel.matchedCount.collectAsStateWithLifecycle()
                 val mutedTodayCount by viewModel.mutedTodayCount.collectAsStateWithLifecycle()
                 val appRules by viewModel.appRules.collectAsStateWithLifecycle()
+                val topApps by viewModel.topApps.collectAsStateWithLifecycle()
+                val weeklyBars by viewModel.weeklyBars.collectAsStateWithLifecycle()
+                val watchKeywords by viewModel.watchKeywords.collectAsStateWithLifecycle()
                 val listenerConnected by NotiListenerService.isConnected.collectAsStateWithLifecycle()
                 val logEntries by SpoolLogger.entries.collectAsStateWithLifecycle()
 
@@ -133,15 +162,29 @@ class MainActivity : FragmentActivity() {
                     SpoolLogger.i("Perm", "POST_NOTIFICATIONS granted=$granted")
                 }
 
-                // Single deterministic back-navigation hierarchy
+                val requestPostNotifIfNeeded = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val granted = ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+
+                val hasActiveFilter = (tab == VaultTab.THREADS || tab == VaultTab.FEED) &&
+                    (filter != VaultFilter.ALL || appFilter != null)
+
                 val shouldInterceptBack = settings.disclosureAccepted && (
                     locked ||
                         logsOpen ||
                         settingsOpen ||
                         openThread != null ||
                         searchOpen ||
-                        (tab != VaultTab.DIGEST && filter != VaultFilter.ALL) ||
-                        tab != VaultTab.CHATS
+                        hasActiveFilter ||
+                        tab != VaultTab.THREADS
                     )
                 BackHandler(enabled = shouldInterceptBack) {
                     when {
@@ -150,12 +193,13 @@ class MainActivity : FragmentActivity() {
                         settingsOpen -> viewModel.closeSettings()
                         openThread != null -> viewModel.closeThread()
                         searchOpen -> viewModel.toggleSearch()
-                        tab != VaultTab.DIGEST && filter != VaultFilter.ALL -> viewModel.selectFilter(VaultFilter.ALL)
-                        tab != VaultTab.CHATS -> viewModel.selectTab(VaultTab.CHATS)
+                        appFilter != null -> viewModel.clearAppFilter()
+                        filter != VaultFilter.ALL -> viewModel.selectFilter(VaultFilter.ALL)
+                        tab != VaultTab.THREADS -> viewModel.selectTab(VaultTab.THREADS)
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxSize().background(SpoolColors.Bg)) {
+                Box(modifier = Modifier.fillMaxSize().background(c.bg)) {
                     if (!settings.disclosureAccepted) {
                         OnboardingScreen(
                             onAgreeAndEnable = {
@@ -169,97 +213,142 @@ class MainActivity : FragmentActivity() {
                             }
                         )
                     } else {
-                        // Main WhatsApp-style Workspace
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .statusBarsPadding()
-                        ) {
-                            SpoolTopBar(
-                                title = "Notispool",
-                                onSearchClick = viewModel::toggleSearch,
-                                onMenuClick = viewModel::openSettings
-                            )
-
-                            AnimatedVisibility(
-                                visible = searchOpen,
-                                enter = expandVertically(tween(180)) + fadeIn(tween(150)),
-                                exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
                             ) {
-                                SpoolSearchBar(
-                                    query = query,
-                                    onQueryChange = viewModel::updateQuery,
-                                    onClear = viewModel::clearQuery
+                                val subtitle = when (tab) {
+                                    VaultTab.THREADS -> "${chats.size} threads"
+                                    VaultTab.FEED -> appFilter?.appLabel ?: "$todayCount today"
+                                    VaultTab.APPS -> "${appRules.size} apps tracked"
+                                    VaultTab.DIGEST -> "Insights & rules"
+                                }
+                                SpoolHeader(
+                                    title = "Notispool",
+                                    subtitle = subtitle,
+                                    capturePaused = settings.capturePaused,
+                                    onSearchClick = viewModel::toggleSearch,
+                                    onSettingsClick = viewModel::openSettings
                                 )
-                            }
 
-                            AnimatedVisibility(
-                                visible = tab != VaultTab.DIGEST,
-                                enter = expandVertically(tween(160)) + fadeIn(tween(140)),
-                                exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
-                            ) {
-                                FilterChipsRow(selected = filter, onSelect = viewModel::selectFilter)
-                            }
-
-                            AnimatedContent(
-                                targetState = tab,
-                                transitionSpec = {
-                                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-                                },
-                                label = "tabSwitch",
-                                modifier = Modifier.weight(1f)
-                            ) { currentTab ->
-                                when (currentTab) {
-                                    VaultTab.CHATS -> ChatsScreen(
-                                        chats = chats,
-                                        todayCount = todayCount,
-                                        permEnabled = permEnabled,
-                                        listenerConnected = listenerConnected,
-                                        onEnableClick = ::openListenerSettings,
-                                        onOpenFeed = { viewModel.selectTab(VaultTab.FEED) },
-                                        onOpenLogs = viewModel::openLogs,
-                                        onOpenThread = viewModel::openThread
+                                AnimatedVisibility(
+                                    visible = searchOpen,
+                                    enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                                    exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+                                ) {
+                                    SpoolSearchField(
+                                        query = query,
+                                        placeholder = if (tab == VaultTab.APPS) "Search apps..." else "Search senders, apps, keywords...",
+                                        onQueryChange = viewModel::updateQuery,
+                                        onClear = viewModel::clearQuery
                                     )
+                                }
 
-                                    VaultTab.FEED -> FeedScreen(
-                                        items = feed,
-                                        onToggleStar = viewModel::toggleStar,
-                                        onCopyText = { copyText("Notification", it, "Copied") },
-                                        onDeleteItem = viewModel::deleteNotification
+                                AnimatedVisibility(
+                                    visible = tab == VaultTab.THREADS || tab == VaultTab.FEED,
+                                    enter = expandVertically(tween(160)) + fadeIn(tween(140)),
+                                    exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
+                                ) {
+                                    SpoolFilterRow(
+                                        selected = filter,
+                                        activeAppLabel = appFilter?.appLabel,
+                                        onClearApp = viewModel::clearAppFilter,
+                                        onSelect = viewModel::selectFilter
                                     )
+                                }
 
-                                    VaultTab.DIGEST -> DigestScreen(
-                                        todayCount = todayCount,
-                                        deletedCount = deletedCount,
-                                        mutedTodayCount = mutedTodayCount,
-                                        appRules = appRules,
-                                        settings = settings,
-                                        onToggleMute = { pkg, muted ->
-                                            viewModel.toggleAppDigestMuted(pkg, muted)
-                                            if (muted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                val granted = ContextCompat.checkSelfPermission(
-                                                    this@MainActivity,
-                                                    Manifest.permission.POST_NOTIFICATIONS
-                                                ) == PackageManager.PERMISSION_GRANTED
-                                                if (!granted) {
-                                                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                                }
-                                            }
-                                        },
-                                        onSetDigestHour = viewModel::setDigestHour
-                                    )
+                                AnimatedContent(
+                                    targetState = tab,
+                                    transitionSpec = { fadeIn(tween(190)) togetherWith fadeOut(tween(140)) },
+                                    label = "tabSwitch",
+                                    modifier = Modifier.weight(1f)
+                                ) { currentTab ->
+                                    when (currentTab) {
+                                        VaultTab.THREADS -> ChatsScreen(
+                                            chats = chats,
+                                            todayCount = todayCount,
+                                            deletedCount = deletedCount,
+                                            mutedCount = mutedTodayCount,
+                                            permEnabled = permEnabled,
+                                            listenerConnected = listenerConnected,
+                                            onEnableClick = ::openListenerSettings,
+                                            onOpenFeed = { viewModel.selectTab(VaultTab.FEED) },
+                                            onOpenLogs = viewModel::openLogs,
+                                            onOpenThread = viewModel::openThread
+                                        )
+
+                                        VaultTab.FEED -> FeedScreen(
+                                            items = feed,
+                                            onToggleStar = viewModel::toggleStar,
+                                            onCopyText = { copyText("Notification", it, "Copied") },
+                                            onDeleteItem = viewModel::deleteNotification
+                                        )
+
+                                        VaultTab.APPS -> AppsScreen(
+                                            apps = appRules,
+                                            onOpenAppHistory = viewModel::openAppHistory,
+                                            onToggleSave = viewModel::toggleAppSaveEnabled,
+                                            onToggleMute = { pkg, muted ->
+                                                viewModel.toggleAppDigestMuted(pkg, muted)
+                                                if (muted) requestPostNotifIfNeeded()
+                                            },
+                                            onToggleDismiss = viewModel::toggleAppDismissFromShade
+                                        )
+
+                                        VaultTab.DIGEST -> DigestScreen(
+                                            todayCount = todayCount,
+                                            deletedCount = deletedCount,
+                                            mutedTodayCount = mutedTodayCount,
+                                            matchedCount = matchedCount,
+                                            weeklyBars = weeklyBars,
+                                            topApps = topApps,
+                                            keywords = watchKeywords,
+                                            settings = settings,
+                                            onSetDigestTime = { h, m ->
+                                                viewModel.setDigestTime(h, m)
+                                                requestPostNotifIfNeeded()
+                                            },
+                                            onAddKeyword = { kw ->
+                                                viewModel.addWatchKeyword(kw)
+                                                requestPostNotifIfNeeded()
+                                            },
+                                            onRemoveKeyword = viewModel::removeWatchKeyword,
+                                            onOpenAppHistory = viewModel::openAppHistory
+                                        )
+                                    }
                                 }
                             }
 
-                            SpoolBottomNavBar(
+                            // Soft bottom fade scrim beneath floating capsule dock
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(96.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.Transparent,
+                                                c.bg.copy(alpha = 0.85f),
+                                                c.bg
+                                            )
+                                        )
+                                    )
+                            )
+
+                            SpoolCapsuleDock(
                                 selected = tab,
-                                deletedBadgeCount = deletedCount,
-                                mutedBadgeCount = mutedTodayCount,
-                                onSelect = viewModel::selectTab
+                                deletedBadge = deletedCount,
+                                appsCountBadge = appRules.size,
+                                mutedBadge = mutedTodayCount,
+                                onSelect = viewModel::selectTab,
+                                modifier = Modifier.align(Alignment.BottomCenter)
                             )
                         }
 
-                        // Slide-over Thread Overlay
+                        // Slide-over Spool Timeline Thread Overlay
                         AnimatedVisibility(
                             visible = openThread != null,
                             enter = slideInHorizontally(tween(220)) { it / 3 } + fadeIn(tween(170)),
@@ -278,7 +367,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
 
-                        // Slide-over Settings Overlay (opened via top-right 3-dot icon)
+                        // Slide-over Settings Overlay
                         AnimatedVisibility(
                             visible = settingsOpen,
                             enter = slideInHorizontally(tween(220)) { it / 3 } + fadeIn(tween(170)),
@@ -290,6 +379,15 @@ class MainActivity : FragmentActivity() {
                                 totalSaved = totalCount,
                                 settings = settings,
                                 onBack = viewModel::closeSettings,
+                                onSetThemeMode = viewModel::setThemeMode,
+                                onTogglePause = { paused ->
+                                    viewModel.setCapturePaused(paused)
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        if (paused) "Capture paused" else "Capture resumed",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
                                 onToggleBiometric = { enabled ->
                                     if (!enabled || BiometricGate.canAuthenticate(this@MainActivity)) {
                                         viewModel.setBiometricLock(enabled)
@@ -302,11 +400,27 @@ class MainActivity : FragmentActivity() {
                                     if (enabled && permEnabled) KeepAliveService.start(this@MainActivity)
                                     else KeepAliveService.stop(this@MainActivity)
                                 },
+                                onToggleLauncherBadge = { enabled ->
+                                    viewModel.setLauncherBadgeEnabled(enabled)
+                                    if (enabled) requestPostNotifIfNeeded()
+                                },
+                                onToggleWatchAlerts = { enabled ->
+                                    viewModel.setWatchAlertsEnabled(enabled)
+                                    if (enabled) requestPostNotifIfNeeded()
+                                },
                                 onSetRetentionDays = viewModel::setRetentionDays,
-                                onSetDigestHour = viewModel::setDigestHour,
-                                onExportVault = {
-                                    viewModel.exportVaultText { text ->
-                                        sharePlainText("Notispool Export", text, "Export vault")
+                                onSetDigestTime = { h, m ->
+                                    viewModel.setDigestTime(h, m)
+                                    requestPostNotifIfNeeded()
+                                },
+                                onExportTxt = {
+                                    viewModel.exportVaultTxt { text ->
+                                        sharePlainText("Notispool Export (TXT)", text, "Export TXT")
+                                    }
+                                },
+                                onExportJson = {
+                                    viewModel.exportVaultJson { json ->
+                                        sharePlainText("Notispool Export (JSON)", json, "Export JSON")
                                     }
                                 },
                                 onClearHistory = { includeStarred ->
@@ -359,6 +473,20 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        when (intent?.getStringExtra(EXTRA_OPEN_TAB)) {
+            "digest" -> viewModel.selectTab(VaultTab.DIGEST)
+            "watched" -> viewModel.openWatchedFeed()
+            "apps" -> viewModel.selectTab(VaultTab.APPS)
         }
     }
 
@@ -470,32 +598,33 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun LockOverlay(onUnlock: () -> Unit) {
+    val c = SpoolPaletteCurrent
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(SpoolColors.Bg)
+            .background(c.bg)
             .clickable(onClick = onUnlock),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
-                .size(78.dp)
-                .clip(CircleShape)
-                .background(SpoolColors.PillActive)
-                .border(1.5.dp, SpoolColors.Accent.copy(alpha = 0.45f), CircleShape),
+                .size(80.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(c.pillActive)
+                .border(1.5.dp, c.accent.copy(alpha = 0.45f), RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Fingerprint,
                 contentDescription = "Unlock",
-                tint = SpoolColors.Accent,
+                tint = c.accent,
                 modifier = Modifier.size(38.dp)
             )
         }
         Spacer(Modifier.height(16.dp))
-        Text("Notispool locked", color = SpoolColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text("Notispool locked", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
-        Text("Tap to unlock with fingerprint", color = SpoolColors.Muted, fontSize = 13.sp)
+        Text("Tap to unlock with fingerprint", color = c.muted, fontSize = 13.sp)
     }
 }

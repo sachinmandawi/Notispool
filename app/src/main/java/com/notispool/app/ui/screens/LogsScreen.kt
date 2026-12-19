@@ -1,6 +1,5 @@
 package com.notispool.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,9 +25,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,7 +35,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.notispool.app.ui.theme.SpoolColors
+import com.notispool.app.ui.components.HeaderIconButton
+import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import com.notispool.app.util.LogEntry
 import com.notispool.app.util.LogLevel
 
@@ -58,102 +55,56 @@ fun LogsScreen(
     onOpenSettings: () -> Unit,
     onOpenAppInfo: () -> Unit
 ) {
+    val c = SpoolPaletteCurrent
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(SpoolColors.Bg)
+            .background(c.bg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SpoolColors.Bar)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = SpoolColors.Text)
-            }
+            HeaderIconButton(Icons.Rounded.ArrowBack, "Back", onBack)
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Diagnostic logs", color = SpoolColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                Text("${entries.size} events", color = SpoolColors.Muted, fontSize = 11.5.sp)
+                Text("Diagnostic logs", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                Text("${entries.size} events", color = c.muted, fontSize = 11.sp)
             }
-            IconButton(onClick = onCopy) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = SpoolColors.Text)
-            }
-            IconButton(onClick = onShare) {
-                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = SpoolColors.Text)
-            }
-            IconButton(onClick = onClear) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear", tint = SpoolColors.Text)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HeaderIconButton(Icons.Rounded.ContentCopy, "Copy", onCopy)
+                HeaderIconButton(Icons.Rounded.Share, "Share", onShare)
+                HeaderIconButton(Icons.Rounded.DeleteOutline, "Clear", onClear)
             }
         }
-        HorizontalDivider(color = SpoolColors.Line, thickness = 1.dp)
+        HorizontalDivider(color = c.lineSoft, thickness = 1.dp)
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            DiagPill(
-                label = "PERM",
-                value = if (permEnabled) "ON" else "OFF",
-                color = if (permEnabled) SpoolColors.Accent else SpoolColors.Red,
-                modifier = Modifier.weight(1f).clickable(onClick = onOpenSettings)
-            )
-            DiagPill(
-                label = "BIND",
-                value = if (listenerConnected) "LIVE" else "NO",
-                color = if (listenerConnected) SpoolColors.Accent else SpoolColors.Amber,
-                modifier = Modifier.weight(1f).clickable(onClick = onRebind)
-            )
-            DiagPill(
-                label = "SAVED",
-                value = totalSaved.toString(),
-                color = SpoolColors.Blue,
-                modifier = Modifier.weight(1f)
-            )
+            DiagCell("PERM", if (permEnabled) "ON" else "OFF", if (permEnabled) c.mint else c.coral, Modifier.weight(1f).clickable(onClick = onOpenSettings))
+            DiagCell("BIND", if (listenerConnected) "LIVE" else "NO", if (listenerConnected) c.mint else c.amber, Modifier.weight(1f).clickable(onClick = onRebind))
+            DiagCell("SAVED", "$totalSaved", c.accent, Modifier.weight(1f))
         }
 
         if (!permEnabled || !listenerConnected) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = 16.dp)
                     .padding(bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ActionChip(
-                        label = if (permEnabled) "Force Rebind" else "Enable Access",
-                        tint = SpoolColors.Accent,
-                        modifier = Modifier.weight(1f),
-                        onClick = if (permEnabled) onRebind else onOpenSettings
-                    )
-                    ActionChip(
-                        label = "Autostart",
-                        tint = SpoolColors.Blue,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenAutostart
-                    )
-                    ActionChip(
-                        label = "App Info",
-                        tint = SpoolColors.Amber,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenAppInfo
-                    )
-                }
-                Text(
-                    text = "HyperOS / MIUI: Autostart ON • Battery No restrictions • Lock in Recents",
-                    color = SpoolColors.Muted,
-                    fontSize = 10.5.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
+                DiagAction(if (permEnabled) "Force Rebind" else "Enable Access", c.accent, Modifier.weight(1f), if (permEnabled) onRebind else onOpenSettings)
+                DiagAction("Autostart", c.cyan, Modifier.weight(1f), onOpenAutostart)
+                DiagAction("App Info", c.amber, Modifier.weight(1f), onOpenAppInfo)
             }
         }
 
@@ -161,33 +112,33 @@ fun LogsScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(SpoolColors.Surface)
-                .border(1.dp, SpoolColors.Line, RoundedCornerShape(16.dp)),
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(c.surface)
+                .border(1.dp, c.line, RoundedCornerShape(18.dp)),
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (entries.isEmpty()) {
                 item {
                     Text(
-                        text = "No logs yet. Trigger a notification to inspect.",
-                        color = SpoolColors.Muted,
+                        text = "No log entries yet.",
+                        color = c.muted,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp
                     )
                 }
             } else {
                 items(entries, key = { it.id }) { entry ->
-                    val color = when (entry.level) {
-                        LogLevel.SAVED -> SpoolColors.Accent
-                        LogLevel.WARN -> SpoolColors.Amber
-                        LogLevel.ERROR -> SpoolColors.Red
-                        LogLevel.INFO -> SpoolColors.Blue
+                    val col = when (entry.level) {
+                        LogLevel.SAVED -> c.mint
+                        LogLevel.WARN -> c.amber
+                        LogLevel.ERROR -> c.coral
+                        LogLevel.INFO -> c.cyan
                     }
                     Text(
                         text = entry.formatLine(),
-                        color = color,
+                        color = col,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.5.sp,
                         lineHeight = 14.sp
@@ -200,29 +151,28 @@ fun LogsScreen(
 }
 
 @Composable
-private fun DiagPill(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        color = color.copy(alpha = 0.1f),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.3f))
+private fun DiagCell(label: String, value: String, color: Color, modifier: Modifier) {
+    val c = SpoolPaletteCurrent
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(value, color = color, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-            Text(label, color = SpoolColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
-        }
+        Text(value, color = color, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = c.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
     }
 }
 
 @Composable
-private fun ActionChip(label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun DiagAction(label: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    val c = SpoolPaletteCurrent
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(SpoolColors.Surface2)
+            .background(c.surface)
             .border(1.dp, tint.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp),

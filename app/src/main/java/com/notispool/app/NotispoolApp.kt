@@ -21,14 +21,16 @@ class NotispoolApp : Application() {
         val prefs = VaultPrefs(this)
         repository = VaultRepository(this, db.dao(), prefs)
 
-        createDigestChannel()
+        createChannels()
         WorkScheduler.schedulePurge(this)
         val settings = prefs.settings.value
         WorkScheduler.scheduleDigest(this, settings.digestHour, settings.digestMinute)
     }
 
-    private fun createDigestChannel() {
-        val channel = NotificationChannel(
+    private fun createChannels() {
+        val nm = getSystemService(NotificationManager::class.java)
+
+        val digestChannel = NotificationChannel(
             DIGEST_CHANNEL_ID,
             getString(R.string.digest_channel_name),
             NotificationManager.IMPORTANCE_LOW
@@ -36,10 +38,22 @@ class NotispoolApp : Application() {
             description = getString(R.string.digest_channel_desc)
             setShowBadge(false)
         }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+
+        val watchChannel = NotificationChannel(
+            WATCH_CHANNEL_ID,
+            "Watchlist Alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Instant alert when a notification matches your watched keywords."
+            setShowBadge(true)
+        }
+
+        nm.createNotificationChannel(digestChannel)
+        nm.createNotificationChannel(watchChannel)
     }
 
     companion object {
         const val DIGEST_CHANNEL_ID = "notispool_daily_digest"
+        const val WATCH_CHANNEL_ID = "notispool_watch_alerts"
     }
 }

@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">Notispool</string>
     <string name="digest_channel_name">Daily Digest</string>
-    <string name="digest_channel_desc">Single evening summary of muted notifications.</string>
+    <string name="digest_channel_desc">Scheduled summary of muted notifications.</string>
+    <string name="widget_desc">Today, deleted, and silenced counts at a glance.</string>
+    <string name="qs_tile_label">Notispool</string>
 </resources>

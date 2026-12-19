@@ -15,7 +15,8 @@ data class ThreadSummary(
     val lastPostedAt: Long,
     val deletedCount: Int,
     val hasStarred: Int,
-    val messageCount: Int
+    val messageCount: Int,
+    val category: String
 )
 
 data class AppRuleCount(
@@ -24,7 +25,9 @@ data class AppRuleCount(
     val saveEnabled: Boolean,
     val digestMuted: Boolean,
     val dismissFromShade: Boolean,
-    val todayCount: Int
+    val todayCount: Int,
+    val totalCount: Int,
+    val deletedCount: Int
 )
 
 @Dao
@@ -64,7 +67,10 @@ interface NotificationDao {
     @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 2000")
     suspend fun getAllForExport(): List<NotificationEntity>
 
-    @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 500")
+    @Query("SELECT postedAt FROM notifications WHERE postedAt >= :sinceMs ORDER BY postedAt ASC")
+    fun observeTimestampsSince(sinceMs: Long): Flow<List<Long>>
+
+    @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 600")
     fun observeFeed(): Flow<List<NotificationEntity>>
 
     @Query("SELECT * FROM notifications WHERE threadKey = :threadKey ORDER BY postedAt ASC")
@@ -80,7 +86,8 @@ interface NotificationDao {
             n.postedAt AS lastPostedAt,
             (SELECT COUNT(*) FROM notifications d WHERE d.threadKey = n.threadKey AND d.isDeleted = 1) AS deletedCount,
             (SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM notifications s WHERE s.threadKey = n.threadKey AND s.isStarred = 1) AS hasStarred,
-            (SELECT COUNT(*) FROM notifications m WHERE m.threadKey = n.threadKey) AS messageCount
+            (SELECT COUNT(*) FROM notifications m WHERE m.threadKey = n.threadKey) AS messageCount,
+            n.category AS category
         FROM notifications n
         INNER JOIN (
             SELECT threadKey, MAX(id) AS maxId
@@ -98,8 +105,17 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM notifications WHERE postedAt >= :startOfDayMs")
     fun observeTodayCount(startOfDayMs: Long): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM notifications WHERE postedAt >= :startOfDayMs")
+    suspend fun getTodayCountSince(startOfDayMs: Long): Int
+
     @Query("SELECT COUNT(*) FROM notifications WHERE isDeleted = 1")
     fun observeDeletedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isDeleted = 1")
+    suspend fun getDeletedCountSync(): Int
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isMatched = 1")
+    fun observeMatchedCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM notifications WHERE isDigestMuted = 1 AND postedAt >= :startOfDayMs")
     fun observeMutedTodayCount(startOfDayMs: Long): Flow<Int>
@@ -122,8 +138,11 @@ interface NotificationDao {
     @Query("UPDATE app_rules SET saveEnabled = :enabled WHERE packageName = :packageName")
     suspend fun setSaveEnabled(packageName: String, enabled: Boolean)
 
-    @Query("UPDATE app_rules SET digestMuted = :muted, dismissFromShade = :muted WHERE packageName = :packageName")
+    @Query("UPDATE app_rules SET digestMuted = :muted WHERE packageName = :packageName")
     suspend fun setDigestMuted(packageName: String, muted: Boolean)
+
+    @Query("UPDATE app_rules SET dismissFromShade = :dismiss WHERE packageName = :packageName")
+    suspend fun setDismissFromShade(packageName: String, dismiss: Boolean)
 
     @Query("""
         SELECT
@@ -132,9 +151,23 @@ interface NotificationDao {
             r.saveEnabled AS saveEnabled,
             r.digestMuted AS digestMuted,
             r.dismissFromShade AS dismissFromShade,
-            (SELECT COUNT(*) FROM notifications n WHERE n.packageName = r.packageName AND n.postedAt >= :startOfDayMs) AS todayCount
+            (SELECT COUNT(*) FROM notifications n WHERE n.packageName = r.packageName AND n.postedAt >= :startOfDayMs) AS todayCount,
+            (SELECT COUNT(*) FROM notifications n WHERE n.packageName = r.packageName) AS totalCount,
+            (SELECT COUNT(*) FROM notifications n WHERE n.packageName = r.packageName AND n.isDeleted = 1) AS deletedCount
         FROM app_rules r
-        ORDER BY r.digestMuted DESC, todayCount DESC, r.lastSeenAt DESC
+        ORDER BY totalCount DESC, todayCount DESC, r.lastSeenAt DESC
     """)
     fun observeAppRules(startOfDayMs: Long): Flow<List<AppRuleCount>>
+
+    @Query("SELECT * FROM watch_keywords ORDER BY createdAt DESC")
+    fun observeWatchKeywords(): Flow<List<WatchKeywordEntity>>
+
+    @Query("SELECT keyword FROM watch_keywords")
+    suspend fun getWatchKeywordsSync(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addWatchKeyword(entity: WatchKeywordEntity)
+
+    @Query("DELETE FROM watch_keywords WHERE keyword = :keyword")
+    suspend fun deleteWatchKeyword(keyword: String)
 }

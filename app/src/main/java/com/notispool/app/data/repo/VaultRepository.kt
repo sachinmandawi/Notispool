@@ -7,6 +7,8 @@ import com.notispool.app.data.db.AppRuleEntity
 import com.notispool.app.data.db.NotificationDao
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.data.db.ThreadSummary
+import com.notispool.app.data.db.WatchKeywordEntity
+import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultPrefs
 import com.notispool.app.data.prefs.VaultSettings
 import kotlinx.coroutines.flow.Flow
@@ -34,14 +36,19 @@ class VaultRepository(
         }.timeInMillis
     }
 
+    fun startOfSevenDaysAgoMs(): Long = startOfTodayMs() - TimeUnit.DAYS.toMillis(6)
+
     fun observeFeed(): Flow<List<NotificationEntity>> = dao.observeFeed()
     fun observeChats(): Flow<List<ThreadSummary>> = dao.observeChatThreads()
     fun observeThread(threadKey: String): Flow<List<NotificationEntity>> = dao.observeThread(threadKey)
     fun observeTotalCount(): Flow<Int> = dao.observeTotalCount()
     fun observeTodayCount(): Flow<Int> = dao.observeTodayCount(startOfTodayMs())
     fun observeDeletedCount(): Flow<Int> = dao.observeDeletedCount()
+    fun observeMatchedCount(): Flow<Int> = dao.observeMatchedCount()
     fun observeMutedTodayCount(): Flow<Int> = dao.observeMutedTodayCount(startOfTodayMs())
     fun observeAppRules(): Flow<List<AppRuleCount>> = dao.observeAppRules(startOfTodayMs())
+    fun observeWatchKeywords(): Flow<List<WatchKeywordEntity>> = dao.observeWatchKeywords()
+    fun observeTimestampsLastWeek(): Flow<List<Long>> = dao.observeTimestampsSince(startOfSevenDaysAgoMs())
 
     fun resolveAppLabel(packageName: String): String {
         return labelCache.getOrPut(packageName) {
@@ -87,7 +94,19 @@ class VaultRepository(
     suspend fun getAllForExport(): List<NotificationEntity> = dao.getAllForExport()
     suspend fun setAppSaveEnabled(packageName: String, enabled: Boolean) = dao.setSaveEnabled(packageName, enabled)
     suspend fun setAppDigestMuted(packageName: String, muted: Boolean) = dao.setDigestMuted(packageName, muted)
+    suspend fun setAppDismissFromShade(packageName: String, dismiss: Boolean) = dao.setDismissFromShade(packageName, dismiss)
+    suspend fun getTodayCountSync(): Int = dao.getTodayCountSince(startOfTodayMs())
+    suspend fun getDeletedCountSync(): Int = dao.getDeletedCountSync()
     suspend fun getMutedCountToday(): Int = dao.getMutedCountSince(startOfTodayMs())
+    suspend fun getWatchKeywordsSync(): List<String> = dao.getWatchKeywordsSync()
+
+    suspend fun addWatchKeyword(keyword: String) {
+        val clean = keyword.trim().lowercase()
+        if (clean.length < 2) return
+        dao.addWatchKeyword(WatchKeywordEntity(keyword = clean))
+    }
+
+    suspend fun deleteWatchKeyword(keyword: String) = dao.deleteWatchKeyword(keyword)
 
     suspend fun purgeExpired() {
         val days = prefs.settings.value.retentionDays
@@ -99,8 +118,12 @@ class VaultRepository(
     fun setDisclosureAccepted(accepted: Boolean) = prefs.setDisclosureAccepted(accepted)
     fun setBiometricLockEnabled(enabled: Boolean) = prefs.setBiometricLockEnabled(enabled)
     fun setKeepAliveEnabled(enabled: Boolean) = prefs.setKeepAliveEnabled(enabled)
+    fun setLauncherBadgeEnabled(enabled: Boolean) = prefs.setLauncherBadgeEnabled(enabled)
+    fun setCapturePaused(paused: Boolean) = prefs.setCapturePaused(paused)
+    fun setWatchAlertsEnabled(enabled: Boolean) = prefs.setWatchAlertsEnabled(enabled)
     fun setRetentionDays(days: Int) = prefs.setRetentionDays(days)
     fun setDigestTime(hour: Int, minute: Int) = prefs.setDigestTime(hour, minute)
+    fun setThemeMode(mode: ThemeMode) = prefs.setThemeMode(mode)
 
     companion object {
         val CHAT_PACKAGES = setOf(

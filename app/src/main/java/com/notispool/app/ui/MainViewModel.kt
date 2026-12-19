@@ -7,7 +7,12 @@ import com.notispool.app.NotispoolApp
 import com.notispool.app.data.db.AppRuleCount
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.data.db.ThreadSummary
+import com.notispool.app.data.db.WatchKeywordEntity
+import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
+import com.notispool.app.service.KeepAliveService
+import com.notispool.app.ui.screens.DayBarStat
+import com.notispool.app.widget.NotispoolWidgetProvider
 import com.notispool.app.worker.WorkScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,11 +22,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-enum class VaultTab { CHATS, FEED, DIGEST }
-enum class VaultFilter { ALL, DELETED, STARRED }
+enum class VaultTab { THREADS, FEED, APPS, DIGEST }
+enum class VaultFilter { ALL, DELETED, STARRED, WATCHED }
 
 data class OpenThread(
     val threadKey: String,
@@ -30,16 +42,24 @@ data class OpenThread(
     val packageName: String
 )
 
+data class AppFilter(
+    val packageName: String,
+    val appLabel: String
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = (application as NotispoolApp).repository
 
     val settings: StateFlow<VaultSettings> = repo.settings
 
-    private val _tab = MutableStateFlow(VaultTab.CHATS)
+    private val _tab = MutableStateFlow(VaultTab.THREADS)
     val tab: StateFlow<VaultTab> = _tab.asStateFlow()
 
     private val _filter = MutableStateFlow(VaultFilter.ALL)
     val filter: StateFlow<VaultFilter> = _filter.asStateFlow()
+
+    private val _appFilter = MutableStateFlow<AppFilter?>(null)
+    val appFilter: StateFlow<AppFilter?> = _appFilter.asStateFlow()
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -65,49 +85,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val deletedCount: StateFlow<Int> = repo.observeDeletedCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+    val matchedCount: StateFlow<Int> = repo.observeMatchedCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val mutedTodayCount: StateFlow<Int> = repo.observeMutedTodayCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val appRules: StateFlow<List<AppRuleCount>> = repo.observeAppRules()
+    val appRules: StateFlow<List<AppRuleCount>> = combine(
+        repo.observeAppRules(),
+        _query
+    ) { list, q ->
+        val needle = q.trim().lowercase()
+        if (needle.isEmpty()) list
+        else list.filter {
+            it.appLabel.lowercase().contains(needle) || it.packageName.lowercase().contains(needle)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val topApps: StateFlow<List<AppRuleCount>> = repo.observeAppRules()
+        .map { list -> list.filter { it.todayCount > 0 }.sortedByDescending { it.todayCount }.take(5) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val watchKeywords: StateFlow<List<WatchKeywordEntity>> = repo.observeWatchKeywords()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val weeklyBars: StateFlow<List<DayBarStat>> = repo.observeTimestampsLastWeek()
+        .map { timestamps -> buildWeeklyBars(timestamps) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), buildWeeklyBars(emptyList()))
 
     val chats: StateFlow<List<ThreadSummary>> = combine(
         repo.observeChats(),
         _filter,
+        _appFilter,
         _query
-    ) { list, filter, q ->
+    ) { list, filter, selectedApp, q ->
         val needle = q.trim().lowercase()
         list.filter { item ->
+            val matchApp = selectedApp == null || item.packageName == selectedApp.packageName
             val matchFilter = when (filter) {
                 VaultFilter.ALL -> true
                 VaultFilter.DELETED -> item.deletedCount > 0
                 VaultFilter.STARRED -> item.hasStarred == 1
+                VaultFilter.WATCHED -> false
             }
             val matchQuery = needle.isEmpty() ||
                 item.title.lowercase().contains(needle) ||
                 item.appLabel.lowercase().contains(needle) ||
                 item.lastText.lowercase().contains(needle)
-            matchFilter && matchQuery
+            matchApp && matchFilter && matchQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val feed: StateFlow<List<NotificationEntity>> = combine(
         repo.observeFeed(),
         _filter,
+        _appFilter,
         _query
-    ) { list, filter, q ->
+    ) { list, filter, selectedApp, q ->
         val needle = q.trim().lowercase()
         list.filter { item ->
+            val matchApp = selectedApp == null || item.packageName == selectedApp.packageName
             val matchFilter = when (filter) {
                 VaultFilter.ALL -> true
                 VaultFilter.DELETED -> item.isDeleted
                 VaultFilter.STARRED -> item.isStarred
+                VaultFilter.WATCHED -> item.isMatched
             }
             val matchQuery = needle.isEmpty() ||
                 item.title.lowercase().contains(needle) ||
                 item.appLabel.lowercase().contains(needle) ||
-                item.text.lowercase().contains(needle)
-            matchFilter && matchQuery
+                item.text.lowercase().contains(needle) ||
+                item.category.lowercase().contains(needle)
+            matchApp && matchFilter && matchQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -120,11 +169,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(newTab: VaultTab) {
         _tab.value = newTab
-        _filter.value = VaultFilter.ALL
+        if (newTab != VaultTab.THREADS && newTab != VaultTab.FEED) {
+            _filter.value = VaultFilter.ALL
+        }
     }
 
     fun selectFilter(newFilter: VaultFilter) {
         _filter.value = newFilter
+        // Matched watch keywords can span non-chat apps, so jump to Feed if tapped from Threads.
+        if (newFilter == VaultFilter.WATCHED && _tab.value == VaultTab.THREADS) {
+            _tab.value = VaultTab.FEED
+        }
+    }
+
+    fun openWatchedFeed() {
+        _appFilter.value = null
+        _tab.value = VaultTab.FEED
+        _filter.value = VaultFilter.WATCHED
+    }
+
+    fun openAppHistory(packageName: String, appLabel: String) {
+        _appFilter.value = AppFilter(packageName, appLabel)
+        _filter.value = VaultFilter.ALL
+        _tab.value = VaultTab.FEED
+    }
+
+    fun clearAppFilter() {
+        _appFilter.value = null
     }
 
     fun toggleSearch() {
@@ -139,11 +210,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearQuery() {
         _query.value = ""
-    }
-
-    fun openDeletedChats() {
-        _tab.value = VaultTab.CHATS
-        _filter.value = VaultFilter.DELETED
     }
 
     fun openThread(item: ThreadSummary) {
@@ -185,62 +251,153 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repo.deleteThread(threadKey)
             _openThread.value = null
+            syncSurfaces()
         }
     }
 
     fun deleteNotification(id: Long) {
-        viewModelScope.launch { repo.deleteNotification(id) }
-    }
-
-    fun toggleAppDigestMuted(packageName: String, muted: Boolean) {
-        viewModelScope.launch { repo.setAppDigestMuted(packageName, muted) }
+        viewModelScope.launch {
+            repo.deleteNotification(id)
+            syncSurfaces()
+        }
     }
 
     fun toggleAppSaveEnabled(packageName: String, enabled: Boolean) {
         viewModelScope.launch { repo.setAppSaveEnabled(packageName, enabled) }
     }
 
-    fun setBiometricLock(enabled: Boolean) {
-        repo.setBiometricLockEnabled(enabled)
+    fun toggleAppDigestMuted(packageName: String, muted: Boolean) {
+        viewModelScope.launch {
+            repo.setAppDigestMuted(packageName, muted)
+            syncSurfaces()
+        }
     }
 
-    fun setKeepAliveEnabled(enabled: Boolean) {
-        repo.setKeepAliveEnabled(enabled)
+    fun toggleAppDismissFromShade(packageName: String, dismiss: Boolean) {
+        viewModelScope.launch { repo.setAppDismissFromShade(packageName, dismiss) }
     }
 
-    fun setRetentionDays(days: Int) {
-        repo.setRetentionDays(days)
+    fun addWatchKeyword(raw: String) {
+        viewModelScope.launch { repo.addWatchKeyword(raw) }
     }
 
-    fun setDigestHour(hour: Int) {
-        repo.setDigestTime(hour, 0)
-        WorkScheduler.scheduleDigest(getApplication(), hour, 0)
+    fun removeWatchKeyword(keyword: String) {
+        viewModelScope.launch { repo.deleteWatchKeyword(keyword) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) = repo.setThemeMode(mode)
+
+    fun setBiometricLock(enabled: Boolean) = repo.setBiometricLockEnabled(enabled)
+
+    fun setKeepAliveEnabled(enabled: Boolean) = repo.setKeepAliveEnabled(enabled)
+
+    fun setLauncherBadgeEnabled(enabled: Boolean) {
+        repo.setLauncherBadgeEnabled(enabled)
+        viewModelScope.launch { syncSurfaces() }
+    }
+
+    fun setCapturePaused(paused: Boolean) {
+        repo.setCapturePaused(paused)
+        viewModelScope.launch { syncSurfaces() }
+    }
+
+    fun setWatchAlertsEnabled(enabled: Boolean) = repo.setWatchAlertsEnabled(enabled)
+
+    fun setRetentionDays(days: Int) = repo.setRetentionDays(days)
+
+    fun setDigestTime(hour24: Int, minute: Int) {
+        repo.setDigestTime(hour24, minute)
+        WorkScheduler.scheduleDigest(getApplication(), hour24, minute)
     }
 
     fun clearHistory(includeStarred: Boolean) {
         viewModelScope.launch {
             if (includeStarred) repo.clearAll() else repo.clearUnstarred()
+            syncSurfaces()
         }
     }
 
-    fun exportVaultText(onReady: (String) -> Unit) {
+    private suspend fun syncSurfaces() {
+        val ctx = getApplication<Application>()
+        val today = repo.getTodayCountSync()
+        val deleted = repo.getDeletedCountSync()
+        val muted = repo.getMutedCountToday()
+        KeepAliveService.updateCounts(ctx, today, deleted)
+        NotispoolWidgetProvider.updateAll(ctx, today, deleted, muted)
+    }
+
+    fun exportVaultTxt(onReady: (String) -> Unit) {
         viewModelScope.launch {
             val items = repo.getAllForExport()
-            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
             val report = buildString {
                 appendLine("Notispool Export (${items.size} items)")
                 appendLine("----------------------------------------")
                 items.forEach { n ->
                     val flags = buildList {
+                        add(n.category.uppercase(Locale.US))
                         if (n.isDeleted) add("DELETED")
                         if (n.isStarred) add("STARRED")
+                        if (n.isMatched) add("WATCH")
                     }.joinToString(",")
-                    val tag = if (flags.isNotEmpty()) " [$flags]" else ""
-                    appendLine("[${fmt.format(java.util.Date(n.postedAt))}] ${n.appLabel} | ${n.title}$tag")
+                    appendLine("[${fmt.format(Date(n.postedAt))}] ${n.appLabel} | ${n.title} [$flags]")
                     appendLine("  ${n.text.replace('\n', ' ')}")
                 }
             }
             onReady(report)
+        }
+    }
+
+    fun exportVaultJson(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val items = repo.getAllForExport()
+            val root = JSONObject().apply {
+                put("app", "Notispool")
+                put("exportedAt", System.currentTimeMillis())
+                put("count", items.size)
+                val arr = JSONArray()
+                items.forEach { n ->
+                    arr.put(
+                        JSONObject().apply {
+                            put("id", n.id)
+                            put("packageName", n.packageName)
+                            put("appLabel", n.appLabel)
+                            put("title", n.title)
+                            put("text", n.text)
+                            put("postedAt", n.postedAt)
+                            put("category", n.category)
+                            put("isChat", n.isChat)
+                            put("isDeleted", n.isDeleted)
+                            put("isStarred", n.isStarred)
+                            put("isMatched", n.isMatched)
+                        }
+                    )
+                }
+                put("items", arr)
+            }
+            onReady(root.toString(2))
+        }
+    }
+
+    private fun buildWeeklyBars(timestamps: List<Long>): List<DayBarStat> {
+        val dayKeyFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val dayLabelFmt = SimpleDateFormat("EEE", Locale.US)
+        val countsByDay = mutableMapOf<String, Int>()
+        timestamps.forEach { ts ->
+            val key = dayKeyFmt.format(Date(ts))
+            countsByDay[key] = (countsByDay[key] ?: 0) + 1
+        }
+        return (6 downTo 0).map { daysAgo ->
+            val cal = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, -daysAgo)
+            }
+            val key = dayKeyFmt.format(cal.time)
+            val label = if (daysAgo == 0) "Today" else dayLabelFmt.format(cal.time).take(3)
+            DayBarStat(
+                label = label,
+                count = countsByDay[key] ?: 0,
+                isToday = daysAgo == 0
+            )
         }
     }
 }

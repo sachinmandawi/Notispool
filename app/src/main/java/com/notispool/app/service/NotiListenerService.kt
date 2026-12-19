@@ -1,19 +1,30 @@
 package com.notispool.app.service
 
+import android.Manifest
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.notispool.app.NotispoolApp
+import com.notispool.app.R
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.data.repo.VaultRepository
+import com.notispool.app.domain.CategoryClassifier
 import com.notispool.app.domain.DedupHasher
 import com.notispool.app.domain.DeleteDetector
+import com.notispool.app.ui.MainActivity
 import com.notispool.app.util.SpoolLogger
+import com.notispool.app.widget.NotispoolWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,56 +57,34 @@ class NotiListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null) {
-            SpoolLogger.w("Posted", "SKIP [null_sbn]")
-            return
-        }
+        if (sbn == null) return
         try {
             val pkg = sbn.packageName ?: return
-            if (pkg == packageName) {
-                SpoolLogger.i("Posted", "SKIP [self] id=${sbn.id}")
+            if (pkg == packageName) return
+
+            val repo = (application as NotispoolApp).repository
+            if (repo.settings.value.capturePaused) {
+                SpoolLogger.i("Posted", "SKIP [paused] $pkg")
                 return
             }
 
-            val notification = sbn.notification
-            if (notification == null) {
-                SpoolLogger.w("Posted", "SKIP [null_notification] $pkg")
-                return
-            }
+            val notification = sbn.notification ?: return
+            val extras = notification.extras ?: return
 
-            val extras = notification.extras
-            if (extras == null) {
-                SpoolLogger.w("Posted", "SKIP [null_extras] $pkg")
+            if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) {
                 return
             }
-
-            val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-            if (isGroupSummary) {
-                val preview = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.take(36).orEmpty()
-                SpoolLogger.i("Posted", "SKIP [group_summary] $pkg ${if (preview.isNotEmpty()) "| $preview" else ""}")
-                return
-            }
-
-            if (sbn.isOngoing) {
-                if (notification.category != Notification.CATEGORY_PROGRESS) {
-                    SpoolLogger.i("Posted", "SKIP [ongoing] $pkg")
-                }
-                return
-            }
+            if (sbn.isOngoing) return
 
             val extracted = extractContent(extras)
             if (extracted == null || extracted.text.isBlank()) {
-                val keys = runCatching { extras.keySet().take(8).joinToString(",") }.getOrDefault("?")
-                SpoolLogger.w("Posted", "SKIP [empty_text] $pkg keys=[$keys]")
                 return
             }
-
             if (DeleteDetector.isRedactedSensitive(extracted.text)) {
                 SpoolLogger.w("Posted", "SKIP [redacted_otp] $pkg")
                 return
             }
 
-            val repo = (application as NotispoolApp).repository
             val appLabel = repo.resolveAppLabel(pkg)
             val postTime = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
             val threadTitle = extracted.title.ifBlank { appLabel }
@@ -105,20 +94,26 @@ class NotiListenerService : NotificationListenerService() {
                 notification.category == Notification.CATEGORY_MESSAGE ||
                 template.contains("MessagingStyle", ignoreCase = true) ||
                 extracted.fromMessagingStyle
+            val category = CategoryClassifier.classify(pkg, extracted.text, isChat)
 
             scope.launch {
                 try {
                     val rule = repo.getOrCreateRule(pkg, appLabel, postTime)
                     if (!rule.saveEnabled) {
-                        SpoolLogger.i("Rule", "SKIP [save_disabled] $appLabel ($pkg)")
+                        SpoolLogger.i("Rule", "SKIP [save_disabled] $appLabel")
                         return@launch
                     }
 
                     if (DeleteDetector.isDeletedMarker(extracted.text)) {
                         repo.markLastDeleted(threadKey)
                         SpoolLogger.w("Deleted", "FLAGGED $appLabel | $threadTitle")
+                        syncBadgeAndWidget(repo)
                         return@launch
                     }
+
+                    val keywords = repo.getWatchKeywordsSync()
+                    val matchedKeyword = CategoryClassifier.matchKeyword(threadTitle, extracted.text, keywords)
+                    val isMatched = matchedKeyword != null
 
                     val dedupHash = DedupHasher.hash(threadKey, extracted.text, postTime)
                     val rowId = repo.insertNotification(
@@ -131,21 +126,30 @@ class NotiListenerService : NotificationListenerService() {
                             postedAt = postTime,
                             dedupHash = dedupHash,
                             isChat = isChat,
-                            isDigestMuted = rule.digestMuted
+                            isDigestMuted = rule.digestMuted,
+                            isMatched = isMatched,
+                            category = category
                         )
                     )
 
-                    val snippet = extracted.text.take(40)
                     if (rowId == -1L) {
-                        SpoolLogger.i("DB", "SKIP [duplicate] $appLabel | $threadTitle: $snippet")
-                    } else {
-                        SpoolLogger.s("DB", "SAVED #$rowId [chat=$isChat muted=${rule.digestMuted}] $appLabel | $threadTitle: $snippet")
+                        return@launch
                     }
 
-                    if (rule.digestMuted && rule.dismissFromShade) {
-                        runCatching { cancelNotification(sbn.key) }
-                            .onFailure { SpoolLogger.w("Shade", "Dismiss failed for $appLabel: ${it.message}") }
+                    val snippet = extracted.text.take(40)
+                    SpoolLogger.s("DB", "SAVED #$rowId [$category${if (isMatched) " MATCH=$matchedKeyword" else ""}] $appLabel | $threadTitle: $snippet")
+
+                    if (isMatched && repo.settings.value.watchAlertsEnabled) {
+                        postWatchAlert(matchedKeyword!!, appLabel, threadTitle, extracted.text, rowId.toInt())
                     }
+
+                    if (rule.dismissFromShade || rule.digestMuted) {
+                        if (rule.dismissFromShade) {
+                            runCatching { cancelNotification(sbn.key) }
+                        }
+                    }
+
+                    syncBadgeAndWidget(repo)
                 } catch (t: Throwable) {
                     SpoolLogger.e("DB", "Save failed for $pkg", t)
                 }
@@ -155,9 +159,51 @@ class NotiListenerService : NotificationListenerService() {
         }
     }
 
+    private suspend fun syncBadgeAndWidget(repo: VaultRepository) {
+        val today = repo.getTodayCountSync()
+        val deleted = repo.getDeletedCountSync()
+        val muted = repo.getMutedCountToday()
+        KeepAliveService.updateCounts(this, today, deleted)
+        NotispoolWidgetProvider.updateAll(this, today, deleted, muted)
+    }
+
+    private fun postWatchAlert(keyword: String, appLabel: String, title: String, text: String, id: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TAB, "watched")
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            3000 + (id % 500),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val alert = NotificationCompat.Builder(this, NotispoolApp.WATCH_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notispool)
+            .setContentTitle("Match \"$keyword\" • $appLabel")
+            .setContentText("$title: $text")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$title: $text"))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(this).notify(5000 + (id % 500), alert)
+        }
+    }
+
     override fun onDestroy() {
         _isConnected.value = false
-        SpoolLogger.i("Listener", "Service destroyed")
         scope.cancel()
         super.onDestroy()
     }
@@ -179,8 +225,6 @@ class NotiListenerService : NotificationListenerService() {
 
         val msgArray = runCatching {
             extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-        }.onFailure {
-            SpoolLogger.w("Extract", "EXTRA_MESSAGES read failed: ${it.javaClass.simpleName}")
         }.getOrNull()
 
         if (!msgArray.isNullOrEmpty()) {
@@ -242,8 +286,6 @@ class NotiListenerService : NotificationListenerService() {
                 flat.split(':').any {
                     it.equals(target, ignoreCase = true) || it.equals(shortTarget, ignoreCase = true)
                 }
-            }.onFailure {
-                SpoolLogger.e("Listener", "isEnabled check failed", it)
             }.getOrDefault(false)
         }
 
