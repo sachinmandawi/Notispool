@@ -12,6 +12,7 @@ import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.data.repo.InstalledAppInfo
 import com.notispool.app.service.KeepAliveService
+import com.notispool.app.service.LauncherBadge
 import com.notispool.app.ui.screens.CategoryStat
 import com.notispool.app.ui.screens.DayBarStat
 import com.notispool.app.ui.screens.ManagedAppItem
@@ -444,6 +445,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setWatchAlertsEnabled(enabled: Boolean) = repo.setWatchAlertsEnabled(enabled)
 
+    fun markNotifPrompted() = repo.setNotifPermPrompted(true)
+
     fun setRetentionDays(days: Int) = repo.setRetentionDays(days)
 
     fun setDigestTime(hour24: Int, minute: Int) {
@@ -459,6 +462,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshSurfaces() {
+        viewModelScope.launch { syncSurfaces() }
+    }
+
     private suspend fun syncSurfaces() {
         val ctx = getApplication<Application>()
         val today = repo.getTodayCountSync()
@@ -466,9 +473,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val muted = repo.getMutedCountToday()
         val unread = repo.getUnreadCountSync()
         KeepAliveService.updateCounts(ctx, today, deleted, unread)
-        if (unread == 0) {
-            KeepAliveService.clearOwnAlertBadges(ctx)
-        }
+        LauncherBadge.sync(ctx, unread, settings.value.launcherBadgeEnabled)
         NotispoolWidgetProvider.updateAll(ctx, today, deleted, muted)
     }
 

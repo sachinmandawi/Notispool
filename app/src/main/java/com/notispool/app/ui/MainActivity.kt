@@ -66,6 +66,7 @@ import androidx.lifecycle.lifecycleScope
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.security.BiometricGate
 import com.notispool.app.service.KeepAliveService
+import com.notispool.app.service.LauncherBadge
 import com.notispool.app.service.NotiListenerService
 import com.notispool.app.ui.components.SpoolBottomBar
 import com.notispool.app.ui.components.SpoolFilterRow
@@ -89,6 +90,7 @@ class MainActivity : FragmentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private var permEnabled by mutableStateOf(false)
+    private var notifPermGranted by mutableStateOf(true)
     private var locked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +102,7 @@ class MainActivity : FragmentActivity() {
 
         handleLaunchIntent(intent)
         permEnabled = NotiListenerService.isEnabled(this)
+        notifPermGranted = LauncherBadge.hasNotificationPermission(this)
         locked = viewModel.settings.value.biometricLockEnabled && BiometricGate.canAuthenticate(this)
 
         setContent {
@@ -166,21 +169,50 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                var pendingNotifPromptAtMs by remember { mutableStateOf(0L) }
+                var openSettingsIfSuppressed by remember { mutableStateOf(false) }
+
                 val notifPermLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
                 ) { granted ->
+                    notifPermGranted = granted
                     SpoolLogger.i("Perm", "POST_NOTIFICATIONS granted=$granted")
+                    if (granted) {
+                        viewModel.refreshSurfaces()
+                    } else if (openSettingsIfSuppressed &&
+                        System.currentTimeMillis() - pendingNotifPromptAtMs < 350L
+                    ) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Enable notifications & badges for Notispool",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        openAppNotificationSettings()
+                    }
+                    openSettingsIfSuppressed = false
                 }
 
-                val requestPostNotifIfNeeded = {
+                val requestPostNotifIfNeeded: (Boolean) -> Unit = { fromUserTap ->
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        val granted = ContextCompat.checkSelfPermission(
-                            this@MainActivity,
-                            Manifest.permission.POST_NOTIFICATIONS
-                        ) == PackageManager.PERMISSION_GRANTED
+                        val granted = LauncherBadge.hasNotificationPermission(this@MainActivity)
+                        notifPermGranted = granted
                         if (!granted) {
+                            viewModel.markNotifPrompted()
+                            pendingNotifPromptAtMs = System.currentTimeMillis()
+                            openSettingsIfSuppressed = fromUserTap
                             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
+                    }
+                }
+
+                LaunchedEffect(settings.disclosureAccepted, settings.notifPermPrompted, permEnabled) {
+                    if (settings.disclosureAccepted &&
+                        permEnabled &&
+                        !settings.notifPermPrompted &&
+                        !notifPermGranted &&
+                        (settings.launcherBadgeEnabled || settings.watchAlertsEnabled)
+                    ) {
+                        requestPostNotifIfNeeded(false)
                     }
                 }
 
@@ -297,7 +329,7 @@ class MainActivity : FragmentActivity() {
                                         onToggleSave = viewModel::toggleAppSaveEnabled,
                                         onToggleMute = { pkg, label, muted ->
                                             viewModel.toggleAppDigestMuted(pkg, label, muted)
-                                            if (muted) requestPostNotifIfNeeded()
+                                            if (muted) requestPostNotifIfNeeded(true)
                                         },
                                         onToggleDismiss = viewModel::toggleAppDismissFromShade,
                                         onTurnAllOff = {
@@ -321,15 +353,15 @@ class MainActivity : FragmentActivity() {
                                         settings = settings,
                                         onSetDigestTime = { h, m ->
                                             viewModel.setDigestTime(h, m)
-                                            requestPostNotifIfNeeded()
+                                            requestPostNotifIfNeeded(true)
                                         },
                                         onToggleAppMute = { pkg, label, muted ->
                                             viewModel.toggleAppDigestMuted(pkg, label, muted)
-                                            if (muted) requestPostNotifIfNeeded()
+                                            if (muted) requestPostNotifIfNeeded(true)
                                         },
                                         onAddKeyword = { kw ->
                                             viewModel.addWatchKeyword(kw)
-                                            requestPostNotifIfNeeded()
+                                            requestPostNotifIfNeeded(true)
                                         },
                                         onRemoveKeyword = viewModel::removeWatchKeyword,
                                         onOpenAllFeed = viewModel::openAllFeed,
@@ -378,6 +410,7 @@ class MainActivity : FragmentActivity() {
                             SettingsScreen(
                                 permEnabled = permEnabled,
                                 listenerConnected = listenerConnected,
+                                notifPermGranted = notifPermGranted,
                                 totalSaved = totalCount,
                                 settings = settings,
                                 onBack = viewModel::closeSettings,
@@ -404,16 +437,18 @@ class MainActivity : FragmentActivity() {
                                 },
                                 onToggleLauncherBadge = { enabled ->
                                     viewModel.setLauncherBadgeEnabled(enabled)
-                                    if (enabled) requestPostNotifIfNeeded()
+                                    if (enabled && !notifPermGranted) {
+                                        requestPostNotifIfNeeded(true)
+                                    }
                                 },
                                 onToggleWatchAlerts = { enabled ->
                                     viewModel.setWatchAlertsEnabled(enabled)
-                                    if (enabled) requestPostNotifIfNeeded()
+                                    if (enabled) requestPostNotifIfNeeded(true)
                                 },
                                 onSetRetentionDays = viewModel::setRetentionDays,
                                 onSetDigestTime = { h, m ->
                                     viewModel.setDigestTime(h, m)
-                                    requestPostNotifIfNeeded()
+                                    requestPostNotifIfNeeded(true)
                                 },
                                 onExportTxt = {
                                     viewModel.exportVaultTxt { text ->
@@ -436,6 +471,7 @@ class MainActivity : FragmentActivity() {
                                 onOpenListenerSettings = ::openListenerSettings,
                                 onOpenAutostart = ::openAutostartSettings,
                                 onOpenBatterySettings = ::openBatterySettings,
+                                onOpenNotificationSettings = ::openAppNotificationSettings,
                                 onOpenLogs = viewModel::openLogs
                             )
                         }
@@ -501,8 +537,10 @@ class MainActivity : FragmentActivity() {
     private fun refreshListenerState() {
         val enabled = NotiListenerService.isEnabled(this)
         permEnabled = enabled
+        notifPermGranted = LauncherBadge.hasNotificationPermission(this)
         val connected = NotiListenerService.isConnected.value
-        SpoolLogger.i("State", "permEnabled=$enabled listenerConnected=$connected")
+        SpoolLogger.i("State", "permEnabled=$enabled listenerConnected=$connected notifPerm=$notifPermGranted")
+        viewModel.refreshSurfaces()
 
         if (enabled && viewModel.settings.value.keepAliveEnabled) {
             KeepAliveService.start(this)
@@ -568,6 +606,15 @@ class MainActivity : FragmentActivity() {
             data = Uri.fromParts("package", packageName, null)
         }
         startActivity(intent)
+    }
+
+    private fun openAppNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        if (runCatching { startActivity(intent) }.isFailure) {
+            openAppInfo()
+        }
     }
 
     private fun openAutostartSettings() {

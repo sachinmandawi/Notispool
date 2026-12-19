@@ -68,6 +68,7 @@ import com.notispool.app.ui.theme.SpoolPaletteCurrent
 fun SettingsScreen(
     permEnabled: Boolean,
     listenerConnected: Boolean,
+    notifPermGranted: Boolean,
     totalSaved: Int,
     settings: VaultSettings,
     onBack: () -> Unit,
@@ -85,6 +86,7 @@ fun SettingsScreen(
     onOpenListenerSettings: () -> Unit,
     onOpenAutostart: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
     onOpenLogs: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
@@ -166,7 +168,17 @@ fun SettingsScreen(
                 SettingSwitchItem(Icons.Rounded.Lock, "App lock", "Unlock with fingerprint or PIN", settings.biometricLockEnabled, onToggleBiometric)
             }
             item {
-                SettingSwitchItem(Icons.Rounded.MarkChatUnread, "Icon badge count", "Show unread count on launcher", settings.launcherBadgeEnabled, onToggleLauncherBadge)
+                SettingSwitchItem(
+                    Icons.Rounded.MarkChatUnread,
+                    "Icon badge count",
+                    if (!notifPermGranted) {
+                        "Grant notification permission to show unread count"
+                    } else {
+                        "Show unread count on launcher"
+                    },
+                    settings.launcherBadgeEnabled && notifPermGranted,
+                    onToggleLauncherBadge
+                )
             }
             item {
                 SettingSwitchItem(Icons.Rounded.NotificationsActive, "Watchlist alerts", "Ping instantly on matched keywords", settings.watchAlertsEnabled, onToggleWatchAlerts)
@@ -266,6 +278,11 @@ fun SettingsScreen(
             SpoolDialogActionRow(Icons.Rounded.BatteryChargingFull, "Battery: No restrictions", tint = c.text, iconTint = c.cyan) {
                 showOemSheet = false
                 onOpenBatterySettings()
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            SpoolDialogActionRow(Icons.Rounded.NotificationsActive, "App notifications & badges", tint = c.text, iconTint = c.amber) {
+                showOemSheet = false
+                onOpenNotificationSettings()
             }
             HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
             Row(

@@ -19,6 +19,7 @@ data class VaultSettings(
     val launcherBadgeEnabled: Boolean = true,
     val capturePaused: Boolean = false,
     val watchAlertsEnabled: Boolean = true,
+    val notifPermPrompted: Boolean = false,
     val retentionDays: Int = 30,
     val digestHour: Int = 20,
     val digestMinute: Int = 0,
@@ -41,6 +42,7 @@ class VaultPrefs(context: Context) {
             launcherBadgeEnabled = prefs.getBoolean(KEY_LAUNCHER_BADGE, true),
             capturePaused = prefs.getBoolean(KEY_PAUSED, false),
             watchAlertsEnabled = prefs.getBoolean(KEY_WATCH_ALERTS, true),
+            notifPermPrompted = prefs.getBoolean(KEY_NOTIF_PROMPTED, false),
             retentionDays = prefs.getInt(KEY_RETENTION, 30),
             digestHour = prefs.getInt(KEY_DIGEST_HOUR, 20),
             digestMinute = prefs.getInt(KEY_DIGEST_MINUTE, 0),
@@ -59,6 +61,7 @@ class VaultPrefs(context: Context) {
     fun setLauncherBadgeEnabled(enabled: Boolean) = update { putBoolean(KEY_LAUNCHER_BADGE, enabled) }
     fun setCapturePaused(paused: Boolean) = update { putBoolean(KEY_PAUSED, paused) }
     fun setWatchAlertsEnabled(enabled: Boolean) = update { putBoolean(KEY_WATCH_ALERTS, enabled) }
+    fun setNotifPermPrompted(prompted: Boolean) = update { putBoolean(KEY_NOTIF_PROMPTED, prompted) }
     fun setRetentionDays(days: Int) = update { putInt(KEY_RETENTION, days) }
     fun setThemeMode(mode: ThemeMode) = update { putString(KEY_THEME, mode.name) }
 
@@ -74,6 +77,7 @@ class VaultPrefs(context: Context) {
         private const val KEY_LAUNCHER_BADGE = "launcher_badge_enabled"
         private const val KEY_PAUSED = "capture_paused"
         private const val KEY_WATCH_ALERTS = "watch_alerts_enabled"
+        private const val KEY_NOTIF_PROMPTED = "notif_perm_prompted"
         private const val KEY_RETENTION = "retention_days"
         private const val KEY_DIGEST_HOUR = "digest_hour"
         private const val KEY_DIGEST_MINUTE = "digest_minute"

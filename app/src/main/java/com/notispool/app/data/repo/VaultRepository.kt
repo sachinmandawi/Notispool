@@ -201,6 +201,7 @@ class VaultRepository(
     fun setLauncherBadgeEnabled(enabled: Boolean) = prefs.setLauncherBadgeEnabled(enabled)
     fun setCapturePaused(paused: Boolean) = prefs.setCapturePaused(paused)
     fun setWatchAlertsEnabled(enabled: Boolean) = prefs.setWatchAlertsEnabled(enabled)
+    fun setNotifPermPrompted(prompted: Boolean) = prefs.setNotifPermPrompted(prompted)
     fun setRetentionDays(days: Int) = prefs.setRetentionDays(days)
     fun setDigestTime(hour: Int, minute: Int) = prefs.setDigestTime(hour, minute)
     fun setThemeMode(mode: ThemeMode) = prefs.setThemeMode(mode)

@@ -82,6 +82,7 @@ class KeepAliveService : Service() {
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.notify(NOTIFICATION_ID, buildNotification(today, deleted, unread))
             }
+            LauncherBadge.sync(this@KeepAliveService, unread, repo.settings.value.launcherBadgeEnabled)
         }
     }
 
@@ -110,10 +111,7 @@ class KeepAliveService : Service() {
             else -> "Recording locally • Zero internet"
         }
 
-        val showBadge = settings.launcherBadgeEnabled && unreadCount > 0
-        val channelId = if (showBadge) CHANNEL_ID_BADGE else CHANNEL_ID_SILENT
-
-        return NotificationCompat.Builder(this, channelId)
+        return NotificationCompat.Builder(this, CHANNEL_ID_SILENT)
             .setSmallIcon(R.drawable.ic_stat_notispool)
             .setContentTitle(title)
             .setContentText(subtitle)
@@ -124,8 +122,7 @@ class KeepAliveService : Service() {
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-            .setNumber(if (showBadge) unreadCount else 0)
+            .setNumber(0)
             .build()
     }
 
@@ -138,34 +135,21 @@ class KeepAliveService : Service() {
 
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
-        val badgeChannel = NotificationChannel(
-            CHANNEL_ID_BADGE,
-            "Vault Guard & Badge",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Keeps notification capture alive and displays unread count badge."
-            setShowBadge(true)
-            enableLights(false)
-            enableVibration(false)
-            setSound(null, null)
-        }
         val silentChannel = NotificationChannel(
             CHANNEL_ID_SILENT,
-            "Vault Guard (No Badge)",
+            "Background Vault Guard",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps notification capture alive silently once messages are read."
+            description = "Keeps notification capture alive reliably in the background."
             setShowBadge(false)
             enableLights(false)
             enableVibration(false)
             setSound(null, null)
         }
-        nm.createNotificationChannel(badgeChannel)
         nm.createNotificationChannel(silentChannel)
     }
 
     companion object {
-        const val CHANNEL_ID_BADGE = "notispool_guard_badge_v3"
         const val CHANNEL_ID_SILENT = "notispool_guard_silent_v3"
         const val NOTIFICATION_ID = 4200
         private const val ACTION_STOP = "com.notispool.app.action.STOP_GUARD"
