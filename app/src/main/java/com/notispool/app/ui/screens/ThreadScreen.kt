@@ -39,6 +39,8 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,7 +61,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -85,9 +86,8 @@ private sealed class ThreadRow {
 }
 
 /**
- * Authentic chatting-app thread screen: speech tail bubbles, subtle adaptive wallpaper,
- * colored sender headers, inline bottom-right timestamp, scroll-to-bottom button,
- * and Copy/Star/Delete actions on tap.
+ * Authentic chatting-app thread screen with speech-tail bubbles, adaptive wallpaper,
+ * and a compact WhatsApp-style floating popup menu anchored directly to the tapped bubble.
  */
 @Composable
 fun ThreadScreen(
@@ -106,7 +106,7 @@ fun ThreadScreen(
     val listState = rememberLazyListState()
 
     var showConfirmDelete by remember { mutableStateOf(false) }
-    var selectedMsg by remember { mutableStateOf<NotificationEntity?>(null) }
+    var menuMsgId by remember { mutableStateOf<Long?>(null) }
 
     val rows = remember(messages) {
         buildList {
@@ -249,15 +249,85 @@ fun ThreadScreen(
                         }
 
                         is ThreadRow.Msg -> {
-                            IncomingChatBubble(
-                                message = row.entity,
-                                showTail = row.showTail,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedMsg = row.entity
-                                },
-                                modifier = Modifier.padding(top = if (row.showTail) 7.dp else 2.5.dp)
-                            )
+                            val msg = row.entity
+                            val isSelected = menuMsgId == msg.id
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (isSelected) c.accent.copy(alpha = 0.14f) else Color.Transparent)
+                                    .padding(horizontal = 2.dp, vertical = if (row.showTail) 3.dp else 1.5.dp)
+                            ) {
+                                Box {
+                                    IncomingChatBubble(
+                                        message = msg,
+                                        showTail = row.showTail,
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            menuMsgId = msg.id
+                                        }
+                                    )
+                                    // Compact WhatsApp-style floating context popup anchored to bubble
+                                    DropdownMenu(
+                                        expanded = isSelected,
+                                        onDismissRequest = { menuMsgId = null },
+                                        shape = RoundedCornerShape(14.dp),
+                                        containerColor = c.surface2,
+                                        modifier = Modifier.widthIn(min = 160.dp)
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Copy", color = c.text, fontSize = 14.sp) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Rounded.ContentCopy,
+                                                    contentDescription = null,
+                                                    tint = c.muted,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            onClick = {
+                                                menuMsgId = null
+                                                onCopyMessage(msg.text)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    if (msg.isStarred) "Unstar" else "Star",
+                                                    color = c.text,
+                                                    fontSize = 14.sp
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    if (msg.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                                    contentDescription = null,
+                                                    tint = if (msg.isStarred) c.amber else c.muted,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            onClick = {
+                                                menuMsgId = null
+                                                onToggleStar(msg.id)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Delete", color = c.coral, fontSize = 14.sp) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = null,
+                                                    tint = c.coral,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            onClick = {
+                                                menuMsgId = null
+                                                onDeleteMessage(msg.id)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -290,44 +360,6 @@ fun ThreadScreen(
         }
     }
 
-    selectedMsg?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { selectedMsg = null },
-            containerColor = c.surface2,
-            titleContentColor = c.text,
-            title = {
-                Text(
-                    text = DateFormat.format("d MMM • h:mm a", Date(msg.postedAt)).toString(),
-                    fontSize = 13.5.sp,
-                    color = c.muted
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ActionRow(Icons.Rounded.ContentCopy, "Copy message", c.text) {
-                        onCopyMessage(msg.text)
-                        selectedMsg = null
-                    }
-                    ActionRow(
-                        if (msg.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                        if (msg.isStarred) "Unstar message" else "Star message",
-                        if (msg.isStarred) c.amber else c.text
-                    ) {
-                        onToggleStar(msg.id)
-                        selectedMsg = null
-                    }
-                    ActionRow(Icons.Rounded.DeleteOutline, "Delete message", c.coral) {
-                        onDeleteMessage(msg.id)
-                        selectedMsg = null
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedMsg = null }) { Text("Close", color = c.muted) }
-            }
-        )
-    }
-
     if (showConfirmDelete) {
         AlertDialog(
             onDismissRequest = { showConfirmDelete = false },
@@ -350,22 +382,6 @@ fun ThreadScreen(
 }
 
 @Composable
-private fun ActionRow(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
 private fun IncomingChatBubble(
     message: NotificationEntity,
     showTail: Boolean,
@@ -384,9 +400,7 @@ private fun IncomingChatBubble(
     }
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(end = 52.dp),
+        modifier = modifier.padding(end = 52.dp),
         verticalAlignment = Alignment.Top
     ) {
         if (showTail) {

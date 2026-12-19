@@ -1,7 +1,7 @@
 package com.notispool.app.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,14 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.AppRuleCount
@@ -82,97 +81,148 @@ fun DigestScreen(
     val timeLabel = formatExactTime(settings.digestHour, settings.digestMinute)
     val countdown = formatTimeCountdown(settings.digestHour, settings.digestMinute)
     val maxBar = remember(weeklyBars) { (weeklyBars.maxOfOrNull { it.count } ?: 1).coerceAtLeast(1) }
+    val maxApp = remember(topApps) { (topApps.maxOfOrNull { it.todayCount } ?: 1).coerceAtLeast(1) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp)
+        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
     ) {
-        // Clean flat summary card
+        // Polished Digest Hero Card (fixed single-line time pill + clean 3-stat strip)
         item(key = "hero") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(c.surface2)
+                    .border(1.dp, c.line, RoundedCornerShape(20.dp))
                     .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "$mutedTodayCount silenced",
+                            color = c.text,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Next summary $countdown",
+                            color = c.muted,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.pillActive)
+                            .border(1.dp, c.accent.copy(alpha = 0.35f), CircleShape)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showTimePicker = true
+                            }
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Schedule,
+                            contentDescription = "Set digest time",
+                            tint = c.accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = timeLabel,
+                            color = c.accent,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = c.line, thickness = 0.8.dp)
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DigestMetric("$todayCount", "Saved", c.text, Modifier.weight(1f))
+                    Box(modifier = Modifier.width(1.dp).height(26.dp).background(c.line))
+                    DigestMetric("$deletedCount", "Deleted", c.coral, Modifier.weight(1f))
+                    Box(modifier = Modifier.width(1.dp).height(26.dp).background(c.line))
+                    DigestMetric("$matchedCount", "Watched", c.amber, Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Clean 7-Day Activity Chart with inline numeric counts above bars
+        item(key = "chart") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "$mutedTodayCount silenced",
-                            color = c.text,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Next summary $countdown • $todayCount saved • $deletedCount del",
-                            color = c.muted,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(c.pillActive)
-                            .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showTimePicker = true
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Schedule, contentDescription = null, tint = c.accent, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(timeLabel, color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                    Text("Last 7 days", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    val weekTotal = remember(weeklyBars) { weeklyBars.sumOf { it.count } }
+                    Text("$weekTotal total", color = c.muted, fontSize = 12.sp)
                 }
-            }
-        }
-
-        // Clean 7-Day Activity Section
-        item(key = "chart") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
-            ) {
+                Spacer(Modifier.height(14.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(106.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    Text("Last 7 days", color = c.muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                    Text("$matchedCount watched", color = c.amber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                }
-                Spacer(Modifier.height(12.dp))
-                Canvas(modifier = Modifier.fillMaxWidth().height(84.dp)) {
-                    val count = weeklyBars.size.coerceAtLeast(1)
-                    val slotW = size.width / count
-                    val barW = slotW * 0.42f
-                    weeklyBars.forEachIndexed { i, bar ->
-                        val ratio = (bar.count.toFloat() / maxBar.toFloat()).coerceIn(0f, 1f)
-                        val barH = if (bar.count == 0) 5.dp.toPx() else (size.height * ratio).coerceAtLeast(9.dp.toPx())
-                        drawRoundRect(
-                            color = if (bar.isToday) c.accent else c.surface2,
-                            topLeft = Offset(i * slotW + (slotW - barW) / 2f, size.height - barH),
-                            size = Size(barW, barH),
-                            cornerRadius = CornerRadius(10f, 10f)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
                     weeklyBars.forEach { bar ->
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        val ratio = (bar.count.toFloat() / maxBar.toFloat()).coerceIn(0f, 1f)
+                        val barHeight = if (bar.count == 0) 4.dp else (64f * ratio).dp.coerceAtLeast(10.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            if (bar.count > 0) {
+                                Text(
+                                    text = if (bar.count > 99) "99+" else "${bar.count}",
+                                    color = if (bar.isToday) c.accent else c.muted,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(18.dp)
+                                    .height(barHeight)
+                                    .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                    .background(if (bar.isToday) c.accent else c.surface2)
+                            )
+                            Spacer(Modifier.height(7.dp))
                             Text(
                                 text = bar.label,
                                 color = if (bar.isToday) c.accent else c.dim,
                                 fontSize = 10.5.sp,
-                                fontWeight = if (bar.isToday) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (bar.isToday) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -186,10 +236,12 @@ fun DigestScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
-                Text("Keyword watchlist", color = c.muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
+                Text("Keyword watchlist", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                Text("Instant alert even when an app is muted", color = c.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -203,7 +255,7 @@ fun DigestScreen(
                             .padding(horizontal = 16.dp, vertical = 11.dp)
                     ) {
                         if (newKeyword.isEmpty()) {
-                            Text("Add word (e.g. refund, parcel)", color = c.dim, fontSize = 13.5.sp)
+                            Text("e.g. refund, parcel, interview", color = c.dim, fontSize = 13.5.sp)
                         }
                         BasicTextField(
                             value = newKeyword,
@@ -256,18 +308,20 @@ fun DigestScreen(
             HorizontalDivider(color = c.lineSoft, thickness = 0.8.dp)
         }
 
+        // Top active apps with proportion bars + crisp circular badge
         if (topApps.isNotEmpty()) {
             item(key = "hdr_top") {
                 Text(
                     text = "Top active today",
-                    color = c.muted,
-                    fontSize = 12.5.sp,
+                    color = c.text,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(start = 18.dp, top = 16.dp, bottom = 6.dp)
                 )
             }
             topApps.forEach { app ->
                 item(key = "top_${app.packageName}") {
+                    val ratio = (app.todayCount.toFloat() / maxApp.toFloat()).coerceIn(0.08f, 1f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -276,14 +330,34 @@ fun DigestScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AppIconCircle(packageName = app.packageName, label = app.appLabel, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = app.appLabel,
+                                color = c.text,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(c.surface2)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(ratio)
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(if (app.digestMuted) c.mint else c.accent)
+                                )
+                            }
+                        }
                         Spacer(Modifier.width(14.dp))
-                        Text(
-                            text = app.appLabel,
-                            color = c.text,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
                         CountCircleBadge(
                             count = app.todayCount,
                             backgroundColor = if (app.digestMuted) c.mint else c.accent,
@@ -303,5 +377,14 @@ fun DigestScreen(
             onConfirm = onSetDigestTime,
             onDismiss = { showTimePicker = false }
         )
+    }
+}
+
+@Composable
+private fun DigestMetric(value: String, label: String, color: Color, modifier: Modifier) {
+    val c = SpoolPaletteCurrent
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = c.muted, fontSize = 11.sp)
     }
 }

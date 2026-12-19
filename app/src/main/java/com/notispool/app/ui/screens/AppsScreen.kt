@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.ui.components.AppIconCircle
-import com.notispool.app.ui.components.CountCircleBadge
 import com.notispool.app.ui.components.SpoolEmptyState
 import com.notispool.app.ui.components.SpoolSwitch
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
@@ -57,9 +56,8 @@ data class ManagedAppItem(
 )
 
 /**
- * Full phone App Drawer: lists ALL launchable installed apps.
- * Every app starts OFF by default — users manually toggle ON the ones they want saved.
- * Clean circular notification count badge sits clearly beside the toggle.
+ * Pure ON/OFF App Drawer for all launchable installed apps on the phone.
+ * Notification counts are intentionally excluded here so this tab stays clean & focused.
  */
 @Composable
 fun AppsScreen(
@@ -74,17 +72,15 @@ fun AppsScreen(
 ) {
     val c = SpoolPaletteCurrent
     val haptics = LocalHapticFeedback.current
-    var mode by remember { mutableStateOf("ALL") } // ALL | ON | ACTIVE
+    var mode by remember { mutableStateOf("ALL") } // ALL | ON
     var activePkg by remember { mutableStateOf<String?>(null) }
     val selectedApp = remember(apps, activePkg) { apps.firstOrNull { it.packageName == activePkg } }
 
     val visibleApps = remember(apps, mode) {
         when (mode) {
-            "ON" -> apps.filter { it.saveEnabled }.sortedByDescending { it.todayCount }
-            "ACTIVE" -> apps.filter { it.totalCount > 0 }.sortedByDescending { it.todayCount }
+            "ON" -> apps.filter { it.saveEnabled }.sortedBy { it.appLabel.lowercase() }
             else -> apps.sortedWith(
                 compareByDescending<ManagedAppItem> { it.saveEnabled }
-                    .thenByDescending { it.todayCount }
                     .thenBy { it.appLabel.lowercase() }
             )
         }
@@ -105,8 +101,7 @@ fun AppsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         "ALL" to "All ($totalInstalled)",
-                        "ON" to "On ($enabledCount)",
-                        "ACTIVE" to "Saved"
+                        "ON" to "On ($enabledCount)"
                     ).forEach { (key, label) ->
                         val active = mode == key
                         Text(
@@ -114,6 +109,8 @@ fun AppsScreen(
                             color = if (active) c.accent else c.muted,
                             fontSize = 12.5.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(if (active) c.pillActive else c.surface2)
@@ -121,20 +118,20 @@ fun AppsScreen(
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     mode = key
                                 }
-                                .padding(horizontal = 13.dp, vertical = 7.dp)
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
                         )
                     }
                 }
                 if (enabledCount > 0) {
                     Text(
-                        text = "All off",
+                        text = "Turn all off",
                         color = c.coral,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable(onClick = onTurnAllOff)
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -144,12 +141,8 @@ fun AppsScreen(
             item(key = "empty") {
                 SpoolEmptyState(
                     icon = Icons.Rounded.Apps,
-                    title = when (mode) {
-                        "ON" -> "No apps turned on"
-                        "ACTIVE" -> "No saved alerts yet"
-                        else -> "Loading apps..."
-                    },
-                    subtitle = if (mode == "ON") "Toggle ON apps from All to capture notifications." else null
+                    title = if (mode == "ON") "No apps turned on" else "Loading apps...",
+                    subtitle = if (mode == "ON") "Turn on apps from All to save their notifications." else null
                 )
             }
         } else {
@@ -171,7 +164,7 @@ fun AppsScreen(
                         AppIconCircle(
                             packageName = app.packageName,
                             label = app.appLabel,
-                            size = 48.dp
+                            size = 46.dp
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -184,32 +177,18 @@ fun AppsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(2.dp))
-                            val sub = when {
-                                app.digestMuted -> "On • Muted to digest"
-                                app.saveEnabled -> if (app.totalCount > 0) "Saving • ${app.totalCount} total" else "Saving enabled"
-                                app.totalCount > 0 -> "Off • ${app.totalCount} saved before"
-                                else -> "Off"
+                            val (sub, subColor) = when {
+                                app.digestMuted -> "Muted to digest" to c.mint
+                                app.saveEnabled -> "On" to c.accent
+                                else -> "Off" to c.muted
                             }
                             Text(
                                 text = sub,
-                                color = if (app.saveEnabled) c.accent else c.muted,
+                                color = subColor,
                                 fontSize = 12.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
-
-                        // Large crisp circular notification count badge
-                        if (app.todayCount > 0 || app.deletedCount > 0) {
-                            Spacer(Modifier.width(8.dp))
-                            CountCircleBadge(
-                                count = if (app.todayCount > 0) app.todayCount else app.deletedCount,
-                                backgroundColor = if (app.deletedCount > 0 && app.todayCount == 0) c.coral else c.accent,
-                                contentColor = c.onAccent,
-                                size = 25.dp
-                            )
-                        }
-
                         Spacer(Modifier.width(12.dp))
                         SpoolSwitch(
                             checked = app.saveEnabled,
@@ -219,7 +198,7 @@ fun AppsScreen(
                     HorizontalDivider(
                         color = c.lineSoft,
                         thickness = 0.7.dp,
-                        modifier = Modifier.padding(start = 78.dp)
+                        modifier = Modifier.padding(start = 76.dp)
                     )
                 }
             }
@@ -233,23 +212,26 @@ fun AppsScreen(
             titleContentColor = c.text,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIconCircle(packageName = app.packageName, label = app.appLabel, size = 38.dp)
+                    AppIconCircle(packageName = app.packageName, label = app.appLabel, size = 36.dp)
                     Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(app.appLabel, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${app.todayCount} today • ${app.totalCount} total", color = c.muted, fontSize = 12.sp)
-                    }
+                    Text(
+                        text = app.appLabel,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DialogSwitchRow("Save notifications", app.saveEnabled) {
+                    AppRuleToggleRow("Save notifications", app.saveEnabled) {
                         onToggleSave(app.packageName, app.appLabel, it)
                     }
-                    DialogSwitchRow("Mute to Daily Digest", app.digestMuted) {
+                    AppRuleToggleRow("Mute to Daily Digest", app.digestMuted) {
                         onToggleMute(app.packageName, app.appLabel, it)
                     }
-                    DialogSwitchRow("Auto-dismiss from bar", app.dismissFromShade) {
+                    AppRuleToggleRow("Auto-dismiss from bar", app.dismissFromShade) {
                         onToggleDismiss(app.packageName, app.appLabel, it)
                     }
                     if (app.totalCount > 0) {
@@ -262,11 +244,11 @@ fun AppsScreen(
                                     activePkg = null
                                     onOpenAppHistory(app.packageName, app.appLabel)
                                 }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 13.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("View ${app.totalCount} saved alerts", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Open saved history", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -282,7 +264,7 @@ fun AppsScreen(
 }
 
 @Composable
-private fun DialogSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun AppRuleToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = SpoolPaletteCurrent
     Row(
         modifier = Modifier.fillMaxWidth(),

@@ -38,12 +38,16 @@ import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -735,7 +739,7 @@ fun SpoolBottomBar(
                 label = "Apps",
                 icon = if (selected == VaultTab.APPS) Icons.Rounded.Apps else Icons.Rounded.GridView,
                 active = selected == VaultTab.APPS,
-                badge = enabledAppsBadge,
+                badge = 0,
                 badgeColor = c.accent,
                 badgeTextColor = c.onAccent,
                 modifier = Modifier.weight(1f)
@@ -1044,47 +1048,63 @@ fun ThemeSelectorRow(
 ) {
     val c = SpoolPaletteCurrent
     val haptics = LocalHapticFeedback.current
+
+    data class ThemeOption(
+        val mode: ThemeMode,
+        val icon: ImageVector,
+        val chipBg: Color,
+        val iconTint: Color,
+        val chipStroke: Color
+    )
+
+    val options = listOf(
+        ThemeOption(ThemeMode.DARK, Icons.Rounded.DarkMode, Color(0xFF142029), Color(0xFF8AB4F8), Color(0xFF283A47)),
+        ThemeOption(ThemeMode.LIGHT, Icons.Rounded.LightMode, Color(0xFFF5F7FA), Color(0xFFE69500), Color(0xFFD5DCE4)),
+        ThemeOption(ThemeMode.AMOLED, Icons.Rounded.Contrast, Color(0xFF000000), Color(0xFFFFFFFF), Color(0xFF2D333B)),
+        ThemeOption(ThemeMode.MATERIAL, Icons.Rounded.Palette, c.pillActive, c.accent, c.accent.copy(alpha = 0.45f))
+    )
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        listOf(
-            Triple(ThemeMode.DARK, Color(0xFF0B141A), Color(0xFF25D366)),
-            Triple(ThemeMode.LIGHT, Color(0xFFFFFFFF), Color(0xFF1DAA61)),
-            Triple(ThemeMode.AMOLED, Color(0xFF000000), Color(0xFF25D366)),
-            Triple(ThemeMode.MATERIAL, Color(0xFF23302B), Color(0xFF81D8B3))
-        ).forEach { (mode, previewBg, previewDot) ->
-            val active = mode == selected
+        options.forEach { opt ->
+            val active = opt.mode == selected
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(if (active) c.pillActive else c.surface2)
                     .border(
                         width = if (active) 1.5.dp else 1.dp,
                         color = if (active) c.accent else Color.Transparent,
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(16.dp)
                     )
                     .clickable {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelect(mode)
+                        onSelect(opt.mode)
                     }
-                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                    .padding(vertical = 11.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(previewBg)
-                        .border(1.dp, previewDot.copy(alpha = 0.7f), CircleShape),
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(opt.chipBg)
+                        .border(1.dp, if (active) c.accent.copy(alpha = 0.65f) else opt.chipStroke, RoundedCornerShape(11.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(previewDot))
+                    Icon(
+                        imageVector = opt.icon,
+                        contentDescription = opt.mode.label,
+                        tint = opt.iconTint,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(7.dp))
                 Text(
-                    text = mode.label,
+                    text = opt.mode.label,
                     color = if (active) c.accent else c.muted,
                     fontSize = 11.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
