@@ -144,6 +144,9 @@ class MainActivity : FragmentActivity() {
                 val enabledAppsCount by viewModel.enabledAppsCount.collectAsStateWithLifecycle()
                 val topApps by viewModel.topApps.collectAsStateWithLifecycle()
                 val weeklyBars by viewModel.weeklyBars.collectAsStateWithLifecycle()
+                val categoryStats by viewModel.categoryStatsToday.collectAsStateWithLifecycle()
+                val mutedFeed by viewModel.mutedTodayFeed.collectAsStateWithLifecycle()
+                val matchedFeed by viewModel.matchedFeed.collectAsStateWithLifecycle()
                 val watchKeywords by viewModel.watchKeywords.collectAsStateWithLifecycle()
                 val listenerConnected by NotiListenerService.isConnected.collectAsStateWithLifecycle()
                 val logEntries by SpoolLogger.entries.collectAsStateWithLifecycle()
@@ -299,18 +302,30 @@ class MainActivity : FragmentActivity() {
                                         matchedCount = matchedCount,
                                         weeklyBars = weeklyBars,
                                         topApps = topApps,
+                                        categoryStats = categoryStats,
+                                        mutedFeed = mutedFeed,
+                                        matchedFeed = matchedFeed,
+                                        enabledApps = remember(allManagedApps) { allManagedApps.filter { it.saveEnabled } },
                                         keywords = watchKeywords,
                                         settings = settings,
                                         onSetDigestTime = { h, m ->
                                             viewModel.setDigestTime(h, m)
                                             requestPostNotifIfNeeded()
                                         },
+                                        onToggleAppMute = { pkg, label, muted ->
+                                            viewModel.toggleAppDigestMuted(pkg, label, muted)
+                                            if (muted) requestPostNotifIfNeeded()
+                                        },
                                         onAddKeyword = { kw ->
                                             viewModel.addWatchKeyword(kw)
                                             requestPostNotifIfNeeded()
                                         },
                                         onRemoveKeyword = viewModel::removeWatchKeyword,
-                                        onOpenAppHistory = viewModel::openAppHistory
+                                        onOpenAllFeed = viewModel::openAllFeed,
+                                        onOpenDeletedChats = viewModel::openDeletedChats,
+                                        onOpenAppsTab = { viewModel.selectTab(VaultTab.APPS) },
+                                        onOpenAppHistory = viewModel::openAppHistory,
+                                        onCopyText = { copyText("Notification", it, "Copied") }
                                     )
                                 }
                             }

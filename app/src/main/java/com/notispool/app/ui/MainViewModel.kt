@@ -12,6 +12,7 @@ import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.data.repo.InstalledAppInfo
 import com.notispool.app.service.KeepAliveService
+import com.notispool.app.ui.screens.CategoryStat
 import com.notispool.app.ui.screens.DayBarStat
 import com.notispool.app.ui.screens.ManagedAppItem
 import com.notispool.app.widget.NotispoolWidgetProvider
@@ -175,6 +176,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .map { timestamps -> buildWeeklyBars(timestamps) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), buildWeeklyBars(emptyList()))
 
+    val mutedTodayFeed: StateFlow<List<NotificationEntity>> = repo.observeFeed()
+        .map { list ->
+            val start = repo.startOfTodayMs()
+            list.filter { it.isDigestMuted && it.postedAt >= start }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val matchedFeed: StateFlow<List<NotificationEntity>> = repo.observeFeed()
+        .map { list -> list.filter { it.isMatched }.take(40) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val categoryStatsToday: StateFlow<List<CategoryStat>> = repo.observeFeed()
+        .map { list ->
+            val start = repo.startOfTodayMs()
+            val today = list.filter { it.postedAt >= start }
+            val counts = today.groupingBy { it.category }.eachCount()
+            listOf("chat", "finance", "social", "promo", "system")
+                .mapNotNull { key ->
+                    val count = counts[key] ?: 0
+                    if (count > 0) CategoryStat(key, count) else null
+                }
+                .sortedByDescending { it.count }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val chats: StateFlow<List<ThreadSummary>> = combine(
         repo.observeChats(),
         _filter,
@@ -241,6 +267,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (newFilter == VaultFilter.WATCHED && _tab.value == VaultTab.THREADS) {
             _tab.value = VaultTab.FEED
         }
+    }
+
+    fun openDeletedChats() {
+        _appFilter.value = null
+        _tab.value = VaultTab.THREADS
+        _filter.value = VaultFilter.DELETED
+    }
+
+    fun openAllFeed() {
+        _appFilter.value = null
+        _tab.value = VaultTab.FEED
+        _filter.value = VaultFilter.ALL
     }
 
     fun openWatchedFeed() {
