@@ -175,14 +175,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _settingsOpen.value = false
     }
 
-    fun openSettings() {
-        _settingsOpen.value = true
-    }
-
-    fun closeSettings() {
-        _settingsOpen.value = false
-    }
-
     fun acceptDisclosure() = repo.setDisclosureAccepted(true)
 
     fun toggleStar(id: Long) {
