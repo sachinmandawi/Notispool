@@ -631,7 +631,7 @@ fun SpoolFilterRow(
         listOf(
             VaultFilter.ALL to "All",
             VaultFilter.DELETED to "Deleted",
-            VaultFilter.WATCHED to "Watched"
+            VaultFilter.WATCHED to "Keywords"
         ).forEach { (filter, label) ->
             val active = filter == selected
             val bg by animateColorAsState(if (active) c.pillActive else c.surface2, tween(160), label = "fBg")

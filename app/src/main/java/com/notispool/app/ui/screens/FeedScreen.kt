@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.NotificationEntity
+import com.notispool.app.ui.VaultFilter
 import com.notispool.app.ui.components.AppIconCircle
 import com.notispool.app.ui.components.CategoryDotTag
 import com.notispool.app.ui.components.SpoolEmptyState
@@ -55,6 +56,7 @@ import com.notispool.app.ui.theme.SpoolPaletteCurrent
 @Composable
 fun FeedScreen(
     items: List<NotificationEntity>,
+    activeFilter: VaultFilter,
     onMarkRead: (Long) -> Unit,
     onMarkAllRead: () -> Unit,
     onCopyText: (String) -> Unit,
@@ -109,10 +111,15 @@ fun FeedScreen(
         }
         if (items.isEmpty()) {
             item {
+                val (title, subtitle) = when (activeFilter) {
+                    VaultFilter.WATCHED -> "No keyword matches yet" to "Add words in Summary → Keywords."
+                    VaultFilter.DELETED -> "No deleted alerts" to "Deleted messages from enabled apps appear here."
+                    VaultFilter.ALL -> "No notifications here" to "Enable apps from the Apps tab to start saving."
+                }
                 SpoolEmptyState(
                     icon = Icons.Rounded.NotificationsNone,
-                    title = "No notifications here",
-                    subtitle = "Enable apps from the Apps tab to start saving."
+                    title = title,
+                    subtitle = subtitle
                 )
             }
         } else {
@@ -208,7 +215,7 @@ fun FeedScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                         if (item.isMatched) {
                                             Text(
-                                                text = "Watch",
+                                                text = "Keyword",
                                                 color = c.amber,
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.SemiBold,

@@ -218,7 +218,7 @@ fun DigestScreen(
                     HeroStatDivider()
                     HeroStatCell("$mutedTodayCount", "Muted", c.mint, Modifier.weight(1f))
                     HeroStatDivider()
-                    HeroStatCell("$matchedCount", "Watched", c.amber, Modifier.weight(1f))
+                    HeroStatCell("$matchedCount", "Keywords", c.amber, Modifier.weight(1f))
                 }
             }
         }
@@ -601,7 +601,7 @@ fun DigestScreen(
                         SpoolEmptyState(
                             icon = Icons.Rounded.Radar,
                             title = if (keywords.isEmpty()) "No keywords added" else "No matches yet",
-                            subtitle = "Alerts matching your watched words appear here."
+                            subtitle = "Alerts matching your keywords appear here."
                         )
                     }
                 } else {

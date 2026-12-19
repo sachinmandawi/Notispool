@@ -364,6 +364,7 @@ class MainActivity : FragmentActivity() {
 
                                     VaultTab.FEED -> FeedScreen(
                                         items = feed,
+                                        activeFilter = filter,
                                         onMarkRead = viewModel::markNotificationRead,
                                         onMarkAllRead = viewModel::markAllRead,
                                         onCopyText = { copyText("Notification", it, "Copied") },
