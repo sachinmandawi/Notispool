@@ -130,7 +130,8 @@ fun AvatarBadge(
 
 @Composable
 fun SpoolTopBar(
-    listenerActive: Boolean,
+    permEnabled: Boolean,
+    listenerConnected: Boolean,
     onStatusClick: () -> Unit,
     onSearchClick: () -> Unit,
     onLockClick: () -> Unit
@@ -167,7 +168,11 @@ fun SpoolTopBar(
                 letterSpacing = (-0.3).sp
             )
             Spacer(Modifier.width(10.dp))
-            val pillColor = if (listenerActive) SpoolColors.Accent else SpoolColors.Red
+            val (pillText, pillColor, shouldPulse) = when {
+                permEnabled && listenerConnected -> Triple("LIVE", SpoolColors.Accent, true)
+                permEnabled -> Triple("WAIT", SpoolColors.Amber, true)
+                else -> Triple("OFF", SpoolColors.Red, false)
+            }
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
@@ -180,13 +185,13 @@ fun SpoolTopBar(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .alpha(if (listenerActive) pulse else 1f)
+                        .alpha(if (shouldPulse) pulse else 1f)
                         .clip(CircleShape)
                         .background(pillColor)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = if (listenerActive) "ON" else "OFF",
+                    text = pillText,
                     color = pillColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold

@@ -45,6 +45,7 @@ fun DigestScreen(
     onToggleBiometric: (Boolean) -> Unit,
     onCycleRetention: () -> Unit,
     onCycleDigestTime: () -> Unit,
+    onOpenLogs: () -> Unit,
     onOpenBatterySettings: () -> Unit
 ) {
     val timeLabel = formatDigestHour(settings.digestHour)
@@ -181,6 +182,9 @@ fun DigestScreen(
         }
         item {
             SettingPillRow("Keep alive (Battery)", "Open", onOpenBatterySettings)
+        }
+        item {
+            SettingPillRow("Diagnostic logs", "View", onOpenLogs)
         }
         item { Spacer(Modifier.height(10.dp)) }
     }

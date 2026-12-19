@@ -83,6 +83,9 @@ interface NotificationDao {
     """)
     fun observeChatThreads(): Flow<List<ThreadSummary>>
 
+    @Query("SELECT COUNT(*) FROM notifications")
+    fun observeTotalCount(): Flow<Int>
+
     @Query("SELECT COUNT(*) FROM notifications WHERE postedAt >= :startOfDayMs")
     fun observeTodayCount(startOfDayMs: Long): Flow<Int>
 

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import com.notispool.app.data.db.VaultDatabase
 import com.notispool.app.data.prefs.VaultPrefs
 import com.notispool.app.data.repo.VaultRepository
+import com.notispool.app.util.SpoolLogger
 import com.notispool.app.worker.WorkScheduler
 
 class NotispoolApp : Application() {
@@ -15,6 +16,7 @@ class NotispoolApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        SpoolLogger.init(this)
         val db = VaultDatabase.get(this)
         val prefs = VaultPrefs(this)
         repository = VaultRepository(this, db.dao(), prefs)

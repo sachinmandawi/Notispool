@@ -39,8 +39,11 @@ fun ChatsScreen(
     todayCount: Int,
     deletedCount: Int,
     mutedCount: Int,
-    listenerActive: Boolean,
+    permEnabled: Boolean,
+    listenerConnected: Boolean,
     onEnableClick: () -> Unit,
+    onOpenFeed: () -> Unit,
+    onOpenLogs: () -> Unit,
     onOpenThread: (ThreadSummary) -> Unit
 ) {
     LazyColumn(
@@ -61,23 +64,35 @@ fun ChatsScreen(
             }
         }
 
-        if (!listenerActive) {
+        if (!permEnabled || !listenerConnected) {
+            val isWaiting = permEnabled && !listenerConnected
+            val tint = if (isWaiting) SpoolColors.Amber else SpoolColors.Red
             item {
                 Surface(
-                    color = SpoolColors.Red.copy(alpha = 0.1f),
+                    color = tint.copy(alpha = 0.1f),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, SpoolColors.Red.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onEnableClick)
+                        .clickable(onClick = if (isWaiting) onOpenLogs else onEnableClick)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Notification access is OFF", color = SpoolColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Enable", color = SpoolColors.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isWaiting) "Listener not bound yet" else "Notification access is OFF",
+                            color = SpoolColors.Text,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (isWaiting) "Logs" else "Enable",
+                            color = tint,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -85,17 +100,54 @@ fun ChatsScreen(
 
         if (chats.isEmpty()) {
             item {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 56.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(vertical = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (listenerActive) "Waiting for chat notifications" else "Enable access to start spooling",
+                        text = when {
+                            todayCount > 0 -> "$todayCount alerts saved in Feed"
+                            permEnabled && listenerConnected -> "Waiting for chat notifications"
+                            permEnabled -> "Waiting for system bind"
+                            else -> "Enable access to start spooling"
+                        },
                         color = SpoolColors.Muted,
                         fontSize = 13.sp
                     )
+                    if (todayCount > 0) {
+                        Surface(
+                            color = SpoolColors.Surface2,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, SpoolColors.Blue.copy(alpha = 0.4f)),
+                            modifier = Modifier.clickable(onClick = onOpenFeed)
+                        ) {
+                            Text(
+                                text = "Open Feed →",
+                                color = SpoolColors.Blue,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    } else {
+                        Surface(
+                            color = SpoolColors.Surface2,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, SpoolColors.Line),
+                            modifier = Modifier.clickable(onClick = onOpenLogs)
+                        ) {
+                            Text(
+                                text = "View Diagnostic Logs",
+                                color = SpoolColors.Text,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
                 }
             }
         } else {

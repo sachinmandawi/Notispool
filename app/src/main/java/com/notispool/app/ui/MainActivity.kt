@@ -1,12 +1,17 @@
 package com.notispool.app.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -56,15 +61,17 @@ import com.notispool.app.ui.components.SpoolTopBar
 import com.notispool.app.ui.screens.ChatsScreen
 import com.notispool.app.ui.screens.DigestScreen
 import com.notispool.app.ui.screens.FeedScreen
+import com.notispool.app.ui.screens.LogsScreen
 import com.notispool.app.ui.screens.OnboardingScreen
 import com.notispool.app.ui.screens.ThreadScreen
 import com.notispool.app.ui.theme.NotispoolTheme
 import com.notispool.app.ui.theme.SpoolColors
+import com.notispool.app.util.SpoolLogger
 
 class MainActivity : FragmentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
-    private var listenerActive by mutableStateOf(false)
+    private var permEnabled by mutableStateOf(false)
     private var locked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,7 +84,7 @@ class MainActivity : FragmentActivity() {
         if (intent?.getStringExtra(EXTRA_OPEN_TAB) == "digest") {
             viewModel.selectTab(VaultTab.DIGEST)
         }
-        listenerActive = NotiListenerService.isEnabled(this)
+        refreshListenerState()
         locked = viewModel.settings.value.biometricLockEnabled && BiometricGate.canAuthenticate(this)
 
         setContent {
@@ -88,25 +95,53 @@ class MainActivity : FragmentActivity() {
                 val query by viewModel.query.collectAsStateWithLifecycle()
                 val searchOpen by viewModel.searchOpen.collectAsStateWithLifecycle()
                 val openThread by viewModel.openThread.collectAsStateWithLifecycle()
+                val logsOpen by viewModel.logsOpen.collectAsStateWithLifecycle()
                 val chats by viewModel.chats.collectAsStateWithLifecycle()
                 val feed by viewModel.feed.collectAsStateWithLifecycle()
                 val threadMessages by viewModel.threadMessages.collectAsStateWithLifecycle()
+                val totalCount by viewModel.totalCount.collectAsStateWithLifecycle()
                 val todayCount by viewModel.todayCount.collectAsStateWithLifecycle()
                 val deletedCount by viewModel.deletedCount.collectAsStateWithLifecycle()
                 val mutedTodayCount by viewModel.mutedTodayCount.collectAsStateWithLifecycle()
                 val appRules by viewModel.appRules.collectAsStateWithLifecycle()
+                val listenerConnected by NotiListenerService.isConnected.collectAsStateWithLifecycle()
+                val logEntries by SpoolLogger.entries.collectAsStateWithLifecycle()
+
                 val notifPermLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
-                ) { }
+                ) { granted ->
+                    SpoolLogger.i("Perm", "POST_NOTIFICATIONS granted=$granted")
+                }
 
                 Box(modifier = Modifier.fillMaxSize().background(SpoolColors.Bg)) {
                     when {
                         !settings.disclosureAccepted -> OnboardingScreen(
                             onAgreeAndEnable = {
+                                SpoolLogger.i("Onboarding", "Disclosure accepted")
                                 viewModel.acceptDisclosure()
                                 openListenerSettings()
                             },
-                            onSkip = { viewModel.acceptDisclosure() }
+                            onSkip = {
+                                SpoolLogger.i("Onboarding", "Disclosure accepted (skipped settings)")
+                                viewModel.acceptDisclosure()
+                            }
+                        )
+
+                        logsOpen -> LogsScreen(
+                            entries = logEntries,
+                            permEnabled = permEnabled,
+                            listenerConnected = listenerConnected,
+                            totalSaved = totalCount,
+                            onBack = viewModel::closeLogs,
+                            onCopy = { copyLogs(listenerConnected, totalCount) },
+                            onShare = { shareLogs(listenerConnected, totalCount) },
+                            onClear = SpoolLogger::clear,
+                            onRebind = {
+                                NotiListenerService.requestRebindSafe(this@MainActivity)
+                                Toast.makeText(this@MainActivity, "Rebind requested", Toast.LENGTH_SHORT).show()
+                            },
+                            onOpenSettings = ::openListenerSettings,
+                            onOpenAppInfo = ::openAppInfo
                         )
 
                         openThread != null -> ThreadScreen(
@@ -122,8 +157,15 @@ class MainActivity : FragmentActivity() {
                                 .statusBarsPadding()
                         ) {
                             SpoolTopBar(
-                                listenerActive = listenerActive,
-                                onStatusClick = ::openListenerSettings,
+                                permEnabled = permEnabled,
+                                listenerConnected = listenerConnected,
+                                onStatusClick = {
+                                    if (permEnabled && listenerConnected) viewModel.openLogs()
+                                    else if (permEnabled) NotiListenerService.requestRebindSafe(this@MainActivity).also {
+                                        viewModel.openLogs()
+                                    }
+                                    else openListenerSettings()
+                                },
                                 onSearchClick = viewModel::toggleSearch,
                                 onLockClick = { triggerLock() }
                             )
@@ -164,8 +206,11 @@ class MainActivity : FragmentActivity() {
                                         todayCount = todayCount,
                                         deletedCount = deletedCount,
                                         mutedCount = mutedTodayCount,
-                                        listenerActive = listenerActive,
+                                        permEnabled = permEnabled,
+                                        listenerConnected = listenerConnected,
                                         onEnableClick = ::openListenerSettings,
+                                        onOpenFeed = { viewModel.selectTab(VaultTab.FEED) },
+                                        onOpenLogs = viewModel::openLogs,
                                         onOpenThread = viewModel::openThread
                                     )
 
@@ -197,6 +242,7 @@ class MainActivity : FragmentActivity() {
                                         },
                                         onCycleRetention = viewModel::cycleRetentionDays,
                                         onCycleDigestTime = viewModel::cycleDigestTime,
+                                        onOpenLogs = viewModel::openLogs,
                                         onOpenBatterySettings = ::openBatterySettings
                                     )
                                 }
@@ -216,7 +262,34 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        listenerActive = NotiListenerService.isEnabled(this)
+        refreshListenerState()
+    }
+
+    private fun refreshListenerState() {
+        val enabled = NotiListenerService.isEnabled(this)
+        permEnabled = enabled
+        val connected = NotiListenerService.isConnected.value
+        SpoolLogger.i("State", "permEnabled=$enabled listenerConnected=$connected")
+        if (enabled && !connected) {
+            NotiListenerService.requestRebindSafe(this)
+        }
+    }
+
+    private fun copyLogs(connected: Boolean, totalSaved: Int) {
+        val text = SpoolLogger.exportText(permEnabled, connected, totalSaved)
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Notispool Logs", text))
+        Toast.makeText(this, "Logs copied", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareLogs(connected: Boolean, totalSaved: Int) {
+        val text = SpoolLogger.exportText(permEnabled, connected, totalSaved)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Notispool Diagnostic Logs")
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(intent, "Share logs"))
     }
 
     private fun triggerLock() {
@@ -235,11 +308,19 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun openListenerSettings() {
+        SpoolLogger.i("UI", "Opening Notification Listener settings")
         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
 
     private fun openBatterySettings() {
         startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+
+    private fun openAppInfo() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+        }
+        startActivity(intent)
     }
 
     companion object {

@@ -50,6 +50,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _openThread = MutableStateFlow<OpenThread?>(null)
     val openThread: StateFlow<OpenThread?> = _openThread.asStateFlow()
 
+    private val _logsOpen = MutableStateFlow(false)
+    val logsOpen: StateFlow<Boolean> = _logsOpen.asStateFlow()
+
+    val totalCount: StateFlow<Int> = repo.observeTotalCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val todayCount: StateFlow<Int> = repo.observeTodayCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
@@ -139,6 +145,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeThread() {
         _openThread.value = null
+    }
+
+    fun openLogs() {
+        _logsOpen.value = true
+    }
+
+    fun closeLogs() {
+        _logsOpen.value = false
     }
 
     fun acceptDisclosure() = repo.setDisclosureAccepted(true)

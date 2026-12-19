@@ -37,6 +37,7 @@ class VaultRepository(
     fun observeFeed(): Flow<List<NotificationEntity>> = dao.observeFeed()
     fun observeChats(): Flow<List<ThreadSummary>> = dao.observeChatThreads()
     fun observeThread(threadKey: String): Flow<List<NotificationEntity>> = dao.observeThread(threadKey)
+    fun observeTotalCount(): Flow<Int> = dao.observeTotalCount()
     fun observeTodayCount(): Flow<Int> = dao.observeTodayCount(startOfTodayMs())
     fun observeDeletedCount(): Flow<Int> = dao.observeDeletedCount()
     fun observeMutedTodayCount(): Flow<Int> = dao.observeMutedTodayCount(startOfTodayMs())
