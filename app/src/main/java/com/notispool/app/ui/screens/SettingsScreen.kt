@@ -573,31 +573,6 @@ fun SettingsScreen(
                                 )
                             }
                         }
-
-                        item {
-                            Spacer(Modifier.height(22.dp))
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("from", color = c.dim, fontSize = 11.sp)
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "SACHIN MANDAWI",
-                                    color = c.text.copy(alpha = 0.85f),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.2.sp
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "v${BuildConfig.VERSION_NAME} • Local vault • 0 trackers",
-                                    color = c.dim,
-                                    fontSize = 11.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -1130,7 +1105,7 @@ private fun CategoryGroupCard(content: @Composable ColumnScope.() -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (hasArt) c.surface.copy(alpha = 0.84f) else c.surface)
+            .background(if (hasArt) c.surface.copy(alpha = 0.88f) else c.surface)
             .border(0.8.dp, if (hasArt) c.lineSoft.copy(alpha = 0.65f) else c.lineSoft, RoundedCornerShape(16.dp)),
         content = content
     )
