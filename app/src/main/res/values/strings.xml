@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Notispool</string>
+    <string name="digest_channel_name">Daily Digest</string>
+    <string name="digest_channel_desc">Single evening summary of muted notifications.</string>
+</resources>

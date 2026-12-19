@@ -1,0 +1,280 @@
+package com.notispool.app.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.notispool.app.security.BiometricGate
+import com.notispool.app.service.NotiListenerService
+import com.notispool.app.ui.components.FilterChipsRow
+import com.notispool.app.ui.components.SpoolBottomBar
+import com.notispool.app.ui.components.SpoolTopBar
+import com.notispool.app.ui.screens.ChatsScreen
+import com.notispool.app.ui.screens.DigestScreen
+import com.notispool.app.ui.screens.FeedScreen
+import com.notispool.app.ui.screens.OnboardingScreen
+import com.notispool.app.ui.screens.ThreadScreen
+import com.notispool.app.ui.theme.NotispoolTheme
+import com.notispool.app.ui.theme.SpoolColors
+
+class MainActivity : FragmentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+    private var listenerActive by mutableStateOf(false)
+    private var locked by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.BLACK),
+            navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
+        )
+
+        if (intent?.getStringExtra(EXTRA_OPEN_TAB) == "digest") {
+            viewModel.selectTab(VaultTab.DIGEST)
+        }
+        listenerActive = NotiListenerService.isEnabled(this)
+        locked = viewModel.settings.value.biometricLockEnabled && BiometricGate.canAuthenticate(this)
+
+        setContent {
+            NotispoolTheme {
+                val settings by viewModel.settings.collectAsStateWithLifecycle()
+                val tab by viewModel.tab.collectAsStateWithLifecycle()
+                val filter by viewModel.filter.collectAsStateWithLifecycle()
+                val query by viewModel.query.collectAsStateWithLifecycle()
+                val searchOpen by viewModel.searchOpen.collectAsStateWithLifecycle()
+                val openThread by viewModel.openThread.collectAsStateWithLifecycle()
+                val chats by viewModel.chats.collectAsStateWithLifecycle()
+                val feed by viewModel.feed.collectAsStateWithLifecycle()
+                val threadMessages by viewModel.threadMessages.collectAsStateWithLifecycle()
+                val todayCount by viewModel.todayCount.collectAsStateWithLifecycle()
+                val deletedCount by viewModel.deletedCount.collectAsStateWithLifecycle()
+                val mutedTodayCount by viewModel.mutedTodayCount.collectAsStateWithLifecycle()
+                val appRules by viewModel.appRules.collectAsStateWithLifecycle()
+                val notifPermLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { }
+
+                Box(modifier = Modifier.fillMaxSize().background(SpoolColors.Bg)) {
+                    when {
+                        !settings.disclosureAccepted -> OnboardingScreen(
+                            onAgreeAndEnable = {
+                                viewModel.acceptDisclosure()
+                                openListenerSettings()
+                            },
+                            onSkip = { viewModel.acceptDisclosure() }
+                        )
+
+                        openThread != null -> ThreadScreen(
+                            thread = openThread!!,
+                            messages = threadMessages,
+                            onBack = viewModel::closeThread,
+                            onDeleteThread = { viewModel.deleteThread(openThread!!.threadKey) }
+                        )
+
+                        else -> Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                        ) {
+                            SpoolTopBar(
+                                listenerActive = listenerActive,
+                                onStatusClick = ::openListenerSettings,
+                                onSearchClick = viewModel::toggleSearch,
+                                onLockClick = { triggerLock() }
+                            )
+
+                            AnimatedVisibility(visible = searchOpen) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .padding(bottom = 10.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(SpoolColors.Surface)
+                                        .border(1.dp, SpoolColors.Line, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                                ) {
+                                    if (query.isEmpty()) {
+                                        Text("Search keyword or app...", color = SpoolColors.Muted, fontSize = 13.sp)
+                                    }
+                                    BasicTextField(
+                                        value = query,
+                                        onValueChange = viewModel::updateQuery,
+                                        singleLine = true,
+                                        textStyle = TextStyle(color = SpoolColors.Text, fontSize = 13.sp),
+                                        cursorBrush = SolidColor(SpoolColors.Accent),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+
+                            if (tab != VaultTab.DIGEST) {
+                                FilterChipsRow(selected = filter, onSelect = viewModel::selectFilter)
+                            }
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                when (tab) {
+                                    VaultTab.CHATS -> ChatsScreen(
+                                        chats = chats,
+                                        todayCount = todayCount,
+                                        deletedCount = deletedCount,
+                                        mutedCount = mutedTodayCount,
+                                        listenerActive = listenerActive,
+                                        onEnableClick = ::openListenerSettings,
+                                        onOpenThread = viewModel::openThread
+                                    )
+
+                                    VaultTab.FEED -> FeedScreen(
+                                        items = feed,
+                                        onToggleStar = viewModel::toggleStar
+                                    )
+
+                                    VaultTab.DIGEST -> DigestScreen(
+                                        mutedTodayCount = mutedTodayCount,
+                                        appRules = appRules,
+                                        settings = settings,
+                                        onToggleMute = { pkg, muted ->
+                                            viewModel.toggleAppDigestMuted(pkg, muted)
+                                            if (muted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                val granted = ContextCompat.checkSelfPermission(
+                                                    this@MainActivity,
+                                                    Manifest.permission.POST_NOTIFICATIONS
+                                                ) == PackageManager.PERMISSION_GRANTED
+                                                if (!granted) {
+                                                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                            }
+                                        },
+                                        onToggleBiometric = { enabled ->
+                                            if (!enabled || BiometricGate.canAuthenticate(this@MainActivity)) {
+                                                viewModel.setBiometricLock(enabled)
+                                            }
+                                        },
+                                        onCycleRetention = viewModel::cycleRetentionDays,
+                                        onCycleDigestTime = viewModel::cycleDigestTime,
+                                        onOpenBatterySettings = ::openBatterySettings
+                                    )
+                                }
+                            }
+
+                            SpoolBottomBar(selected = tab, onSelect = viewModel::selectTab)
+                        }
+                    }
+
+                    if (locked) {
+                        LockOverlay(onUnlock = ::promptUnlock)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        listenerActive = NotiListenerService.isEnabled(this)
+    }
+
+    private fun triggerLock() {
+        if (BiometricGate.canAuthenticate(this)) {
+            locked = true
+            promptUnlock()
+        }
+    }
+
+    private fun promptUnlock() {
+        BiometricGate.authenticate(
+            activity = this,
+            onSuccess = { locked = false },
+            onError = { /* Keep locked until verified */ }
+        )
+    }
+
+    private fun openListenerSettings() {
+        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+
+    private fun openBatterySettings() {
+        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TAB = "extra_open_tab"
+    }
+}
+
+@Composable
+private fun LockOverlay(onUnlock: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SpoolColors.Bg.copy(alpha = 0.96f))
+            .clickable(onClick = onUnlock),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(74.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(SpoolColors.Accent.copy(alpha = 0.1f))
+                .border(1.5.dp, SpoolColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(24.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Fingerprint,
+                contentDescription = "Unlock",
+                tint = SpoolColors.Accent,
+                modifier = Modifier.size(34.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Vault Locked", color = SpoolColors.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text("Tap to unlock", color = SpoolColors.Muted, fontSize = 12.5.sp)
+    }
+}

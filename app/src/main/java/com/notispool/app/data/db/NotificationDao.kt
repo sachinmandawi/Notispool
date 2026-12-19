@@ -1,0 +1,128 @@
+package com.notispool.app.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+data class ThreadSummary(
+    val threadKey: String,
+    val packageName: String,
+    val appLabel: String,
+    val title: String,
+    val lastText: String,
+    val lastPostedAt: Long,
+    val deletedCount: Int,
+    val hasStarred: Int,
+    val messageCount: Int
+)
+
+data class AppRuleCount(
+    val packageName: String,
+    val appLabel: String,
+    val saveEnabled: Boolean,
+    val digestMuted: Boolean,
+    val dismissFromShade: Boolean,
+    val todayCount: Int
+)
+
+@Dao
+interface NotificationDao {
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(item: NotificationEntity): Long
+
+    @Query("""
+        UPDATE notifications SET isDeleted = 1
+        WHERE id = (
+            SELECT id FROM notifications
+            WHERE threadKey = :threadKey AND isDeleted = 0
+            ORDER BY postedAt DESC LIMIT 1
+        )
+    """)
+    suspend fun markLastDeleted(threadKey: String)
+
+    @Query("UPDATE notifications SET isStarred = CASE WHEN isStarred = 1 THEN 0 ELSE 1 END WHERE id = :id")
+    suspend fun toggleStar(id: Long)
+
+    @Query("DELETE FROM notifications WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM notifications WHERE threadKey = :threadKey")
+    suspend fun deleteThread(threadKey: String)
+
+    @Query("DELETE FROM notifications WHERE postedAt < :cutoffMs AND isStarred = 0")
+    suspend fun purgeOlderThan(cutoffMs: Long)
+
+    @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 500")
+    fun observeFeed(): Flow<List<NotificationEntity>>
+
+    @Query("SELECT * FROM notifications WHERE threadKey = :threadKey ORDER BY postedAt ASC")
+    fun observeThread(threadKey: String): Flow<List<NotificationEntity>>
+
+    @Query("""
+        SELECT
+            n.threadKey AS threadKey,
+            n.packageName AS packageName,
+            n.appLabel AS appLabel,
+            n.title AS title,
+            n.text AS lastText,
+            n.postedAt AS lastPostedAt,
+            (SELECT COUNT(*) FROM notifications d WHERE d.threadKey = n.threadKey AND d.isDeleted = 1) AS deletedCount,
+            (SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM notifications s WHERE s.threadKey = n.threadKey AND s.isStarred = 1) AS hasStarred,
+            (SELECT COUNT(*) FROM notifications m WHERE m.threadKey = n.threadKey) AS messageCount
+        FROM notifications n
+        INNER JOIN (
+            SELECT threadKey, MAX(id) AS maxId
+            FROM notifications
+            WHERE isChat = 1
+            GROUP BY threadKey
+        ) latest ON n.id = latest.maxId
+        ORDER BY n.postedAt DESC
+    """)
+    fun observeChatThreads(): Flow<List<ThreadSummary>>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE postedAt >= :startOfDayMs")
+    fun observeTodayCount(startOfDayMs: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isDeleted = 1")
+    fun observeDeletedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isDigestMuted = 1 AND postedAt >= :startOfDayMs")
+    fun observeMutedTodayCount(startOfDayMs: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isDigestMuted = 1 AND postedAt >= :startOfDayMs")
+    suspend fun getMutedCountSince(startOfDayMs: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertRuleIfMissing(rule: AppRuleEntity)
+
+    @Query("SELECT * FROM app_rules WHERE packageName = :packageName LIMIT 1")
+    suspend fun getRule(packageName: String): AppRuleEntity?
+
+    @Query("""
+        UPDATE app_rules SET appLabel = :appLabel, lastSeenAt = :seenAt
+        WHERE packageName = :packageName
+    """)
+    suspend fun touchRule(packageName: String, appLabel: String, seenAt: Long)
+
+    @Query("UPDATE app_rules SET saveEnabled = :enabled WHERE packageName = :packageName")
+    suspend fun setSaveEnabled(packageName: String, enabled: Boolean)
+
+    @Query("UPDATE app_rules SET digestMuted = :muted, dismissFromShade = :muted WHERE packageName = :packageName")
+    suspend fun setDigestMuted(packageName: String, muted: Boolean)
+
+    @Query("""
+        SELECT
+            r.packageName AS packageName,
+            r.appLabel AS appLabel,
+            r.saveEnabled AS saveEnabled,
+            r.digestMuted AS digestMuted,
+            r.dismissFromShade AS dismissFromShade,
+            (SELECT COUNT(*) FROM notifications n WHERE n.packageName = r.packageName AND n.postedAt >= :startOfDayMs) AS todayCount
+        FROM app_rules r
+        ORDER BY r.digestMuted DESC, todayCount DESC, r.lastSeenAt DESC
+    """)
+    fun observeAppRules(startOfDayMs: Long): Flow<List<AppRuleCount>>
+}
