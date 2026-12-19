@@ -132,6 +132,7 @@ class VaultRepository(
     }
 
     suspend fun insertNotification(entity: NotificationEntity) = dao.insert(entity)
+    suspend fun importNotifications(items: List<NotificationEntity>): Int = dao.insertAll(items)
     suspend fun markLastDeleted(threadKey: String) = dao.markLastDeleted(threadKey)
     suspend fun markThreadRead(threadKey: String) = dao.markThreadRead(threadKey)
     suspend fun markNotificationRead(id: Long) = dao.markNotificationRead(id)

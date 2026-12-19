@@ -83,8 +83,13 @@ import com.notispool.app.ui.screens.ThreadScreen
 import com.notispool.app.ui.theme.NotispoolTheme
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
 import com.notispool.app.util.SpoolLogger
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : FragmentActivity() {
 
@@ -190,6 +195,50 @@ class MainActivity : FragmentActivity() {
                         openAppNotificationSettings()
                     }
                     openSettingsIfSuppressed = false
+                }
+
+                val saveJsonLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    if (uri != null) {
+                        viewModel.exportVaultJson { json ->
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                val ok = runCatching {
+                                    contentResolver.openOutputStream(uri)?.use { out ->
+                                        out.write(json.toByteArray(Charsets.UTF_8))
+                                    }
+                                }.isSuccess
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        if (ok) "Backup saved" else "Could not save file",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val importFileLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val raw = runCatching {
+                                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            }.getOrNull()
+                            withContext(Dispatchers.Main) {
+                                if (raw.isNullOrBlank()) {
+                                    Toast.makeText(this@MainActivity, "Empty or unreadable file", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewModel.importVaultBackup(raw) { imported, skipped, error ->
+                                        showImportResultToast(imported, skipped, error)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 val requestPostNotifIfNeeded: (Boolean) -> Unit = { fromUserTap ->
@@ -364,10 +413,7 @@ class MainActivity : FragmentActivity() {
                                             requestPostNotifIfNeeded(true)
                                         },
                                         onRemoveKeyword = viewModel::removeWatchKeyword,
-                                        onOpenAllFeed = viewModel::openAllFeed,
-                                        onOpenDeletedChats = viewModel::openDeletedChats,
                                         onOpenAppsTab = { viewModel.selectTab(VaultTab.APPS) },
-                                        onOpenAppHistory = viewModel::openAppHistory,
                                         onCopyText = { copyText("Notification", it, "Copied") },
                                         onMarkMutedRead = viewModel::markMutedTodayRead
                                     )
@@ -460,6 +506,16 @@ class MainActivity : FragmentActivity() {
                                         sharePlainText("Notispool Export (JSON)", json, "Export JSON")
                                     }
                                 },
+                                onSaveJsonFile = {
+                                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                                    saveJsonLauncher.launch("notispool-backup-$stamp.json")
+                                },
+                                onImportFromFile = {
+                                    importFileLauncher.launch(arrayOf("*/*"))
+                                },
+                                onImportFromClipboard = {
+                                    importFromClipboard()
+                                },
                                 onClearHistory = {
                                     viewModel.clearAllHistory()
                                     Toast.makeText(
@@ -468,7 +524,6 @@ class MainActivity : FragmentActivity() {
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 },
-                                onOpenListenerSettings = ::openListenerSettings,
                                 onOpenAutostart = ::openAutostartSettings,
                                 onOpenBatterySettings = ::openBatterySettings,
                                 onOpenNotificationSettings = ::openAppNotificationSettings,
@@ -582,6 +637,32 @@ class MainActivity : FragmentActivity() {
             putExtra(Intent.EXTRA_TEXT, text)
         }
         startActivity(Intent.createChooser(intent, chooserTitle))
+    }
+
+    private fun importFromClipboard() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val raw = cm.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(this)
+            ?.toString()
+            .orEmpty()
+        if (raw.isBlank()) {
+            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+        viewModel.importVaultBackup(raw) { imported, skipped, error ->
+            showImportResultToast(imported, skipped, error)
+        }
+    }
+
+    private fun showImportResultToast(imported: Int, skipped: Int, error: String?) {
+        val msg = when {
+            error != null -> error
+            imported > 0 && skipped > 0 -> "Imported $imported ($skipped duplicates skipped)"
+            imported > 0 -> "Imported $imported notifications"
+            else -> "All $skipped items already in vault"
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun promptUnlock() {

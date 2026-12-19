@@ -11,6 +11,8 @@ import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.data.repo.InstalledAppInfo
+import com.notispool.app.data.repo.VaultRepository
+import com.notispool.app.domain.VaultBackupCodec
 import com.notispool.app.service.KeepAliveService
 import com.notispool.app.service.LauncherBadge
 import com.notispool.app.ui.screens.CategoryStat
@@ -18,6 +20,7 @@ import com.notispool.app.ui.screens.DayBarStat
 import com.notispool.app.ui.screens.ManagedAppItem
 import com.notispool.app.widget.NotispoolWidgetProvider
 import com.notispool.app.worker.WorkScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,8 +32,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -277,18 +279,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openDeletedChats() {
-        _appFilter.value = null
-        _tab.value = VaultTab.THREADS
-        _filter.value = VaultFilter.DELETED
-    }
-
-    fun openAllFeed() {
-        _appFilter.value = null
-        _tab.value = VaultTab.FEED
-        _filter.value = VaultFilter.ALL
-    }
-
     fun openWatchedFeed() {
         _appFilter.value = null
         _tab.value = VaultTab.FEED
@@ -480,20 +470,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportVaultTxt(onReady: (String) -> Unit) {
         viewModelScope.launch {
             val items = repo.getAllForExport()
-            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-            val report = buildString {
-                appendLine("Notispool Export (${items.size} items)")
-                appendLine("----------------------------------------")
-                items.forEach { n ->
-                    val flags = buildList {
-                        add(n.category.uppercase(Locale.US))
-                        if (n.isDeleted) add("DELETED")
-                        if (n.isMatched) add("WATCH")
-                    }.joinToString(",")
-                    appendLine("[${fmt.format(Date(n.postedAt))}] ${n.appLabel} | ${n.title} [$flags]")
-                    appendLine("  ${n.text.replace('\n', ' ')}")
-                }
-            }
+            val report = withContext(Dispatchers.Default) { VaultBackupCodec.encodeTxt(items) }
             onReady(report)
         }
     }
@@ -501,31 +478,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportVaultJson(onReady: (String) -> Unit) {
         viewModelScope.launch {
             val items = repo.getAllForExport()
-            val root = JSONObject().apply {
-                put("app", "Notispool")
-                put("exportedAt", System.currentTimeMillis())
-                put("count", items.size)
-                val arr = JSONArray()
-                items.forEach { n ->
-                    arr.put(
-                        JSONObject().apply {
-                            put("id", n.id)
-                            put("packageName", n.packageName)
-                            put("appLabel", n.appLabel)
-                            put("title", n.title)
-                            put("text", n.text)
-                            put("postedAt", n.postedAt)
-                            put("category", n.category)
-                            put("isChat", n.isChat)
-                            put("isDeleted", n.isDeleted)
-                            put("isRead", n.isRead)
-                            put("isMatched", n.isMatched)
-                        }
-                    )
+            val json = withContext(Dispatchers.Default) { VaultBackupCodec.encodeJson(items) }
+            onReady(json)
+        }
+    }
+
+    fun importVaultBackup(rawText: String, onResult: (imported: Int, skipped: Int, error: String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val parsed = withContext(Dispatchers.Default) {
+                    VaultBackupCodec.decodeBackup(rawText, VaultRepository.CHAT_PACKAGES) { pkg ->
+                        repo.resolveAppLabel(pkg)
+                    }
                 }
-                put("items", arr)
+                if (parsed.isEmpty()) {
+                    onResult(0, 0, "No valid saved notifications found")
+                    return@launch
+                }
+                val inserted = repo.importNotifications(parsed)
+                val skipped = (parsed.size - inserted).coerceAtLeast(0)
+                syncSurfaces()
+                onResult(inserted, skipped, null)
+            } catch (t: Throwable) {
+                onResult(0, 0, t.message ?: "Invalid backup format")
             }
-            onReady(root.toString(2))
         }
     }
 

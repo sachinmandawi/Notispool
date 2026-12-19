@@ -108,10 +108,7 @@ fun DigestScreen(
     onToggleAppMute: (packageName: String, appLabel: String, muted: Boolean) -> Unit,
     onAddKeyword: (String) -> Unit,
     onRemoveKeyword: (String) -> Unit,
-    onOpenAllFeed: () -> Unit,
-    onOpenDeletedChats: () -> Unit,
     onOpenAppsTab: () -> Unit,
-    onOpenAppHistory: (packageName: String, appLabel: String) -> Unit,
     onCopyText: (String) -> Unit,
     onMarkMutedRead: () -> Unit
 ) {
@@ -162,11 +159,7 @@ fun DigestScreen(
                     ScheduleProgressRing(
                         progress = dayProgress,
                         ringTrackColor = c.surface2,
-                        ringFillColor = c.accent,
-                        modifier = Modifier.clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showTimePicker = true
-                        }
+                        ringFillColor = c.accent
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -219,17 +212,13 @@ fun DigestScreen(
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HeroStatCell("$todayCount", "Saved", c.text, Modifier.weight(1f), onOpenAllFeed)
+                    HeroStatCell("$todayCount", "Saved", c.text, Modifier.weight(1f))
                     HeroStatDivider()
-                    HeroStatCell("$deletedCount", "Deleted", c.coral, Modifier.weight(1f), onOpenDeletedChats)
+                    HeroStatCell("$deletedCount", "Deleted", c.coral, Modifier.weight(1f))
                     HeroStatDivider()
-                    HeroStatCell("$mutedTodayCount", "Muted", c.mint, Modifier.weight(1f)) {
-                        section = DigestSection.BRIEFING
-                    }
+                    HeroStatCell("$mutedTodayCount", "Muted", c.mint, Modifier.weight(1f))
                     HeroStatDivider()
-                    HeroStatCell("$matchedCount", "Watched", c.amber, Modifier.weight(1f)) {
-                        section = DigestSection.WATCHLIST
-                    }
+                    HeroStatCell("$matchedCount", "Watched", c.amber, Modifier.weight(1f))
                 }
             }
         }
@@ -303,22 +292,10 @@ fun DigestScreen(
                 }
 
                 item(key = "hdr_quick_mute") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SectionLabel(title = "Mute to digest")
-                        Text(
-                            text = "Manage apps",
-                            color = c.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable(onClick = onOpenAppsTab)
-                        )
-                    }
+                    SectionLabel(
+                        title = "Mute to digest",
+                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp)
+                    )
                 }
 
                 if (enabledApps.isEmpty()) {
@@ -489,7 +466,6 @@ fun DigestScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpenAppHistory(app.packageName, app.appLabel) }
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -690,14 +666,11 @@ private fun HeroStatCell(
     value: String,
     label: String,
     color: Color,
-    modifier: Modifier,
-    onClick: () -> Unit
+    modifier: Modifier
 ) {
     val c = SpoolPaletteCurrent
     Column(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(vertical = 2.dp),
+        modifier = modifier.padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(value, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold)

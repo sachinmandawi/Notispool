@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 data class ThreadSummary(
@@ -35,6 +36,15 @@ interface NotificationDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(item: NotificationEntity): Long
+
+    @Transaction
+    suspend fun insertAll(items: List<NotificationEntity>): Int {
+        var inserted = 0
+        for (item in items) {
+            if (insert(item) > 0L) inserted++
+        }
+        return inserted
+    }
 
     @Query("""
         UPDATE notifications SET isDeleted = 1, isRead = 0

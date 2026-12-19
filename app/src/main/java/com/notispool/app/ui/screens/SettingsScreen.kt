@@ -21,9 +21,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -82,8 +85,10 @@ fun SettingsScreen(
     onSetDigestTime: (Int, Int) -> Unit,
     onExportTxt: () -> Unit,
     onExportJson: () -> Unit,
+    onSaveJsonFile: () -> Unit,
+    onImportFromFile: () -> Unit,
+    onImportFromClipboard: () -> Unit,
     onClearHistory: () -> Unit,
-    onOpenListenerSettings: () -> Unit,
     onOpenAutostart: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -94,13 +99,14 @@ fun SettingsScreen(
     var showTimePicker by remember { mutableStateOf(false) }
     var showOemSheet by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
     val (statusText, statusColor) = when {
         settings.capturePaused -> "Capture paused" to c.amber
         permEnabled && listenerConnected -> "Active • $totalSaved saved locally" to c.accent
-        permEnabled -> "Enabled • Tap to fix bind" to c.amber
-        else -> "Access off • Tap to enable" to c.coral
+        permEnabled -> "Enabled • Rebind needed" to c.amber
+        else -> "Notification access off" to c.coral
     }
 
     Column(
@@ -130,10 +136,6 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            if (permEnabled && !listenerConnected) onOpenLogs()
-                            else onOpenListenerSettings()
-                        }
                         .padding(horizontal = 18.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -207,7 +209,10 @@ fun SettingsScreen(
                 SettingRowItem(Icons.Rounded.Tune, "Background setup", "Autostart & battery") { showOemSheet = true }
             }
             item {
-                SettingRowItem(Icons.Rounded.FileUpload, "Export vault", "Share TXT or JSON offline") { showExportDialog = true }
+                SettingRowItem(Icons.Rounded.FileUpload, "Export vault", "Save JSON file or share TXT") { showExportDialog = true }
+            }
+            item {
+                SettingRowItem(Icons.Rounded.FileDownload, "Import vault", "Restore from JSON or TXT backup") { showImportDialog = true }
             }
             item {
                 SettingRowItem(Icons.Rounded.DeleteOutline, "Clear history", "Delete all saved alerts") { showClearDialog = true }
@@ -309,14 +314,19 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Export as Readable TXT", tint = c.text, iconTint = c.accent) {
+            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Save JSON backup (.json)", tint = c.text, iconTint = c.accent) {
                 showExportDialog = false
-                onExportTxt()
+                onSaveJsonFile()
             }
             HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Export as Structured JSON", tint = c.text, iconTint = c.cyan) {
+            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Share as JSON text", tint = c.text, iconTint = c.cyan) {
                 showExportDialog = false
                 onExportJson()
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            SpoolDialogActionRow(Icons.Rounded.FileUpload, "Share as Readable TXT", tint = c.text, iconTint = c.muted) {
+                showExportDialog = false
+                onExportTxt()
             }
             HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
             Row(
@@ -326,6 +336,47 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = { showExportDialog = false }) {
+                    Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+
+    if (showImportDialog) {
+        SpoolDialog(onDismissRequest = { showImportDialog = false }) {
+            Text(
+                text = "Import vault",
+                color = c.text,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Duplicates are skipped automatically.",
+                color = c.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            SpoolDialogActionRow(Icons.Rounded.FolderOpen, "Import from file (.json / .txt)", tint = c.text, iconTint = c.accent) {
+                showImportDialog = false
+                onImportFromFile()
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
+            SpoolDialogActionRow(Icons.Rounded.ContentPaste, "Paste JSON from clipboard", tint = c.text, iconTint = c.cyan) {
+                showImportDialog = false
+                onImportFromClipboard()
+            }
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { showImportDialog = false }) {
                     Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                 }
             }

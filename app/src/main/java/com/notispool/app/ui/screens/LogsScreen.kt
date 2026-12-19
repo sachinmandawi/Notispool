@@ -95,8 +95,8 @@ fun LogsScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            DiagPill("PERM", if (permEnabled) "ON" else "OFF", if (permEnabled) c.accent else c.coral, Modifier.weight(1f).clickable(onClick = onOpenSettings))
-            DiagPill("BIND", if (listenerConnected) "LIVE" else "NO", if (listenerConnected) c.accent else c.amber, Modifier.weight(1f).clickable(onClick = onRebind))
+            DiagPill("PERM", if (permEnabled) "ON" else "OFF", if (permEnabled) c.accent else c.coral, Modifier.weight(1f))
+            DiagPill("BIND", if (listenerConnected) "LIVE" else "NO", if (listenerConnected) c.accent else c.amber, Modifier.weight(1f))
             DiagPill("SAVED", "$totalSaved", c.cyan, Modifier.weight(1f))
         }
 
