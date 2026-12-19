@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.notispool.app.ui.components.SpoolLogoMark
 import com.notispool.app.ui.theme.SpoolColors
 
 @Composable
@@ -55,15 +56,7 @@ fun OnboardingScreen(
     ) {
         Column {
             Spacer(Modifier.height(28.dp))
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Brush.linearGradient(listOf(SpoolColors.Accent, SpoolColors.Blue))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("N", color = Color(0xFF05120B), fontWeight = FontWeight.Black, fontSize = 26.sp)
-            }
+            SpoolLogoMark(size = 58.dp)
             Spacer(Modifier.height(22.dp))
             Text(
                 text = "Notispool",

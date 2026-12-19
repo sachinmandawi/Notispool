@@ -134,6 +134,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _query.value = value
     }
 
+    fun clearQuery() {
+        _query.value = ""
+    }
+
+    fun openDeletedChats() {
+        _tab.value = VaultTab.CHATS
+        _filter.value = VaultFilter.DELETED
+    }
+
     fun openThread(item: ThreadSummary) {
         _openThread.value = OpenThread(
             threadKey = item.threadKey,
@@ -166,6 +175,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repo.deleteThread(threadKey)
             _openThread.value = null
         }
+    }
+
+    fun deleteNotification(id: Long) {
+        viewModelScope.launch { repo.deleteNotification(id) }
     }
 
     fun toggleAppDigestMuted(packageName: String, muted: Boolean) {

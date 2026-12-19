@@ -7,11 +7,15 @@ import androidx.compose.ui.graphics.Color
 
 object SpoolColors {
     val Bg = Color(0xFF000000)
-    val Surface = Color(0xFF0E1015)
-    val Surface2 = Color(0xFF171A22)
-    val Line = Color(0xFF232734)
-    val Text = Color(0xFFF3F5F8)
-    val Muted = Color(0xFF7D8597)
+    val Surface = Color(0xFF0C0E13)
+    val Surface2 = Color(0xFF151922)
+    val SurfaceGlass = Color(0xF010131A)
+    val Line = Color(0xFF212633)
+    val LineSoft = Color(0xFF181C26)
+    val LineBright = Color(0xFF323A4D)
+    val Text = Color(0xFFF4F6FA)
+    val Muted = Color(0xFF7E879A)
+    val Dim = Color(0xFF535B6E)
     val Accent = Color(0xFF3DDC84)
     val Blue = Color(0xFF529CCA)
     val Red = Color(0xFFFF5C6C)
@@ -26,7 +30,7 @@ private val SpoolDarkScheme = darkColorScheme(
     background = SpoolColors.Bg,
     surface = SpoolColors.Surface,
     surfaceVariant = SpoolColors.Surface2,
-    onPrimary = Color(0xFF05120B),
+    onPrimary = Color(0xFF04140B),
     onBackground = SpoolColors.Text,
     onSurface = SpoolColors.Text,
     onSurfaceVariant = SpoolColors.Muted,
