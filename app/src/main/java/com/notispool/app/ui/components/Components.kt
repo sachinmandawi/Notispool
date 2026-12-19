@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -33,7 +35,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -86,6 +91,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1269,6 +1275,135 @@ fun <T> ChoicePickerDialog(
         ) {
             TextButton(onClick = onDismiss) {
                 Text("Close", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/**
+ * Shared input + removable chip editor for watch keywords and ignore/blocklist phrases.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TermFilterEditor(
+    placeholder: String,
+    terms: List<String>,
+    chipBgColor: Color,
+    chipFgColor: Color,
+    onAddTerms: (String) -> Unit,
+    onRemoveTerm: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    addButtonBgColor: Color = chipFgColor,
+    addButtonFgColor: Color = SpoolPaletteCurrent.onAccent,
+    suggestions: List<String> = emptyList()
+) {
+    val c = SpoolPaletteCurrent
+    val haptics = LocalHapticFeedback.current
+    var draft by remember { mutableStateOf("") }
+
+    fun submitDraft() {
+        val parsed = CategoryClassifier.parseTerms(draft)
+        if (parsed.isNotEmpty()) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onAddTerms(draft)
+            draft = ""
+        }
+    }
+
+    val missingSuggestions = remember(suggestions, terms) {
+        val existing = terms.map { it.lowercase() }.toSet()
+        suggestions.filter { it.lowercase() !in existing }
+    }
+
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(c.surface2)
+                    .padding(horizontal = 16.dp, vertical = 11.dp)
+            ) {
+                if (draft.isEmpty()) {
+                    Text(placeholder, color = c.dim, fontSize = 13.5.sp, maxLines = 1)
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = c.text, fontSize = 13.5.sp),
+                    cursorBrush = SolidColor(addButtonBgColor),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submitDraft() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(addButtonBgColor)
+                    .clickable(onClick = ::submitDraft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Add", tint = addButtonFgColor, modifier = Modifier.size(20.dp))
+            }
+        }
+
+        if (missingSuggestions.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                missingSuggestions.forEach { preset ->
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.surface2)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAddTerms(preset)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = c.muted, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(preset, color = c.muted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+
+        if (terms.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                terms.forEach { term ->
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(chipBgColor)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onRemoveTerm(term)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(term, color = chipFgColor, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(5.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = chipFgColor, modifier = Modifier.size(13.dp))
+                    }
+                }
             }
         }
     }

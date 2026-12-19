@@ -159,6 +159,7 @@ class MainActivity : FragmentActivity() {
                 val mutedFeed by viewModel.mutedTodayFeed.collectAsStateWithLifecycle()
                 val matchedFeed by viewModel.matchedFeed.collectAsStateWithLifecycle()
                 val watchKeywords by viewModel.watchKeywords.collectAsStateWithLifecycle()
+                val ignoredWords by viewModel.ignoredWords.collectAsStateWithLifecycle()
                 val excludedContacts by viewModel.excludedContacts.collectAsStateWithLifecycle()
                 val openThreadRule by viewModel.openThreadRule.collectAsStateWithLifecycle()
                 val listenerConnected by NotiListenerService.isConnected.collectAsStateWithLifecycle()
@@ -437,6 +438,7 @@ class MainActivity : FragmentActivity() {
                                         matchedFeed = matchedFeed,
                                         enabledApps = remember(allManagedApps) { allManagedApps.filter { it.saveEnabled } },
                                         keywords = watchKeywords,
+                                        ignoredWords = ignoredWords,
                                         settings = settings,
                                         onSetDigestTime = { h, m ->
                                             viewModel.setDigestTime(h, m)
@@ -451,6 +453,8 @@ class MainActivity : FragmentActivity() {
                                             requestPostNotifIfNeeded(true)
                                         },
                                         onRemoveKeyword = viewModel::removeWatchKeyword,
+                                        onAddIgnoredWords = viewModel::addIgnoredWords,
+                                        onRemoveIgnoredWord = viewModel::removeIgnoredWord,
                                         onOpenAppsTab = { viewModel.selectTab(VaultTab.APPS) },
                                         onCopyText = { copyText("Notification", it, "Copied") },
                                         onMarkMutedRead = viewModel::markMutedTodayRead
@@ -517,6 +521,7 @@ class MainActivity : FragmentActivity() {
                                 notifPermGranted = notifPermGranted,
                                 totalSaved = totalCount,
                                 excludedContacts = excludedContacts,
+                                ignoredWords = ignoredWords,
                                 settings = settings,
                                 onBack = viewModel::closeSettings,
                                 onSetThemeMode = viewModel::setThemeMode,
@@ -585,6 +590,8 @@ class MainActivity : FragmentActivity() {
                                     )
                                     Toast.makeText(this@MainActivity, "${rule.title} restored", Toast.LENGTH_SHORT).show()
                                 },
+                                onAddIgnoredWords = viewModel::addIgnoredWords,
+                                onRemoveIgnoredWord = viewModel::removeIgnoredWord,
                                 onClearHistory = {
                                     viewModel.clearAllHistory()
                                     Toast.makeText(

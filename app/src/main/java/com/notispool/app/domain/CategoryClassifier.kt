@@ -7,6 +7,8 @@ object CategoryClassifier {
     const val SOCIAL = "social"
     const val SYSTEM = "system"
 
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
     private val financeTokens = listOf(
         "upi", "debited", "credited", "₹", "inr", "rs.", "rs ", "bank", "a/c",
         "account", "txn", "transaction", "refund", "payment", "paid", "received",
@@ -42,11 +44,26 @@ object CategoryClassifier {
         return SYSTEM
     }
 
-    fun matchKeyword(title: String, text: String, keywords: List<String>): String? {
-        if (keywords.isEmpty()) return null
-        val haystack = "$title $text".lowercase()
-        return keywords.firstOrNull { kw ->
-            val clean = kw.trim().lowercase()
+    /** Splits user input on commas or newlines, normalizes spaces, and drops < 2 char terms. */
+    fun parseTerms(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return raw.split(',', '\n')
+            .map { it.trim().replace(WHITESPACE_REGEX, " ").lowercase() }
+            .filter { it.length >= 2 }
+            .distinct()
+    }
+
+    fun matchKeyword(title: String, text: String, keywords: List<String>): String? =
+        findMatchedTerm(title, text, keywords)
+
+    fun matchIgnoredWord(title: String, text: String, ignoredWords: List<String>): String? =
+        findMatchedTerm(title, text, ignoredWords)
+
+    private fun findMatchedTerm(title: String, text: String, terms: List<String>): String? {
+        if (terms.isEmpty()) return null
+        val haystack = "$title $text".lowercase().replace(WHITESPACE_REGEX, " ")
+        return terms.firstOrNull { term ->
+            val clean = term.trim().replace(WHITESPACE_REGEX, " ").lowercase()
             clean.isNotEmpty() && haystack.contains(clean)
         }
     }

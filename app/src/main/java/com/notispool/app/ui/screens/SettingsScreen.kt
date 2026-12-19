@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.BuildConfig
+import com.notispool.app.data.db.IgnoredWordEntity
 import com.notispool.app.data.db.ThreadRuleEntity
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
@@ -68,6 +73,7 @@ import com.notispool.app.ui.components.SpoolDialog
 import com.notispool.app.ui.components.SpoolDialogActionRow
 import com.notispool.app.ui.components.SpoolEmblem
 import com.notispool.app.ui.components.SpoolSwitch
+import com.notispool.app.ui.components.TermFilterEditor
 import com.notispool.app.ui.components.ThemeSelectorRow
 import com.notispool.app.ui.components.consumeOverlayTouches
 import com.notispool.app.ui.components.formatExactTime
@@ -80,6 +86,7 @@ fun SettingsScreen(
     notifPermGranted: Boolean,
     totalSaved: Int,
     excludedContacts: List<ThreadRuleEntity>,
+    ignoredWords: List<IgnoredWordEntity>,
     settings: VaultSettings,
     onBack: () -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
@@ -96,6 +103,8 @@ fun SettingsScreen(
     onImportFromFile: () -> Unit,
     onImportFromClipboard: () -> Unit,
     onUnexcludeContact: (ThreadRuleEntity) -> Unit,
+    onAddIgnoredWords: (String) -> Unit,
+    onRemoveIgnoredWord: (String) -> Unit,
     onClearHistory: () -> Unit,
     onOpenAutostart: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -109,6 +118,7 @@ fun SettingsScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showExcludedDialog by remember { mutableStateOf(false) }
+    var showIgnoredWordsDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
     val (statusText, statusColor) = when {
@@ -230,6 +240,17 @@ fun SettingsScreen(
                     "Excluded contacts",
                     if (excludedContacts.isEmpty()) "None excluded" else "${excludedContacts.size} blocked from saving"
                 ) { showExcludedDialog = true }
+            }
+            item {
+                SettingRowItem(
+                    Icons.Rounded.Block,
+                    "Ignored words",
+                    when (ignoredWords.size) {
+                        0 -> "None skipped"
+                        1 -> "1 spam word skipped"
+                        else -> "${ignoredWords.size} spam words skipped"
+                    }
+                ) { showIgnoredWordsDialog = true }
             }
             item {
                 SettingRowItem(Icons.Rounded.DeleteOutline, "Clear history", "Delete all saved alerts") { showClearDialog = true }
@@ -464,6 +485,56 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = { showExcludedDialog = false }) {
+                    Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+
+    if (showIgnoredWordsDialog) {
+        SpoolDialog(onDismissRequest = { showIgnoredWordsDialog = false }) {
+            Text(
+                text = "Ignored words",
+                color = c.text,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Notifications matching these words are skipped before saving.",
+                color = c.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 2.dp)
+            ) {
+                TermFilterEditor(
+                    placeholder = "e.g. good morning, sale, promo",
+                    terms = ignoredWords.map { it.word },
+                    chipBgColor = c.coral.copy(alpha = 0.14f),
+                    chipFgColor = c.coral,
+                    addButtonFgColor = Color.White,
+                    suggestions = listOf("good morning", "sale", "promo"),
+                    onAddTerms = onAddIgnoredWords,
+                    onRemoveTerm = onRemoveIgnoredWord
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { showIgnoredWordsDialog = false }) {
                     Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }

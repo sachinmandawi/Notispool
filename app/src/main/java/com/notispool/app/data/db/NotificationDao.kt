@@ -216,6 +216,18 @@ interface NotificationDao {
     @Query("DELETE FROM watch_keywords WHERE keyword = :keyword")
     suspend fun deleteWatchKeyword(keyword: String)
 
+    @Query("SELECT * FROM ignored_words ORDER BY createdAt DESC")
+    fun observeIgnoredWords(): Flow<List<IgnoredWordEntity>>
+
+    @Query("SELECT word FROM ignored_words")
+    suspend fun getIgnoredWordsSync(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addIgnoredWord(entity: IgnoredWordEntity)
+
+    @Query("DELETE FROM ignored_words WHERE word = :word")
+    suspend fun deleteIgnoredWord(word: String)
+
     @Query("SELECT * FROM thread_rules WHERE threadKey = :threadKey LIMIT 1")
     suspend fun getThreadRule(threadKey: String): ThreadRuleEntity?
 

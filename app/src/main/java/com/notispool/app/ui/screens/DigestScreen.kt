@@ -25,11 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Schedule
@@ -47,18 +44,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.AppRuleCount
+import com.notispool.app.data.db.IgnoredWordEntity
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.VaultSettings
@@ -68,6 +64,7 @@ import com.notispool.app.ui.components.CountCircleBadge
 import com.notispool.app.ui.components.CustomTimePickerDialog
 import com.notispool.app.ui.components.SpoolEmptyState
 import com.notispool.app.ui.components.SpoolSwitch
+import com.notispool.app.ui.components.TermFilterEditor
 import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.components.formatExactTime
 import com.notispool.app.ui.components.formatTimeCountdown
@@ -103,11 +100,14 @@ fun DigestScreen(
     matchedFeed: List<NotificationEntity>,
     enabledApps: List<ManagedAppItem>,
     keywords: List<WatchKeywordEntity>,
+    ignoredWords: List<IgnoredWordEntity>,
     settings: VaultSettings,
     onSetDigestTime: (hour24: Int, minute: Int) -> Unit,
     onToggleAppMute: (packageName: String, appLabel: String, muted: Boolean) -> Unit,
     onAddKeyword: (String) -> Unit,
     onRemoveKeyword: (String) -> Unit,
+    onAddIgnoredWords: (String) -> Unit,
+    onRemoveIgnoredWord: (String) -> Unit,
     onOpenAppsTab: () -> Unit,
     onCopyText: (String) -> Unit,
     onMarkMutedRead: () -> Unit
@@ -118,7 +118,6 @@ fun DigestScreen(
 
     var section by remember { mutableStateOf(DigestSection.BRIEFING) }
     var showTimePicker by remember { mutableStateOf(false) }
-    var newKeyword by remember { mutableStateOf("") }
     var selectedBarIdx by remember(weeklyBars) {
         mutableIntStateOf((weeklyBars.lastIndex).coerceAtLeast(0))
     }
@@ -511,82 +510,32 @@ fun DigestScreen(
 
             DigestSection.WATCHLIST -> {
                 item(key = "watch_composer") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(c.surface)
-                            .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
-                            .padding(14.dp)
-                    ) {
-                        Text("Keyword alerts", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(2.dp))
-                        Text("Get instant priority alerts even when an app is muted.", color = c.muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(c.surface2)
-                                    .padding(horizontal = 16.dp, vertical = 11.dp)
-                            ) {
-                                if (newKeyword.isEmpty()) {
-                                    Text("e.g. refund, parcel, interview", color = c.dim, fontSize = 13.5.sp)
-                                }
-                                BasicTextField(
-                                    value = newKeyword,
-                                    onValueChange = { newKeyword = it },
-                                    singleLine = true,
-                                    textStyle = TextStyle(color = c.text, fontSize = 13.5.sp),
-                                    cursorBrush = SolidColor(c.accent),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(c.accent)
-                                    .clickable {
-                                        if (newKeyword.trim().length >= 2) {
-                                            onAddKeyword(newKeyword)
-                                            newKeyword = ""
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Add", tint = c.onAccent, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        if (keywords.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                keywords.forEach { kw ->
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(c.pillActive)
-                                            .clickable { onRemoveKeyword(kw.keyword) }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(kw.keyword, color = c.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                        Spacer(Modifier.width(5.dp))
-                                        Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = c.accent, modifier = Modifier.size(13.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    TermRuleCard(
+                        title = "Keyword alerts",
+                        subtitle = "Get instant priority alerts even when an app is muted.",
+                        placeholder = "e.g. refund, parcel, interview",
+                        terms = keywords.map { it.keyword },
+                        chipBgColor = c.pillActive,
+                        chipFgColor = c.accent,
+                        onAddTerms = onAddKeyword,
+                        onRemoveTerm = onRemoveKeyword
+                    )
+                }
+
+                item(key = "ignore_composer") {
+                    Spacer(Modifier.height(10.dp))
+                    TermRuleCard(
+                        title = "Ignore / blocklist words",
+                        subtitle = "Skip matching alerts before saving so spam stays out.",
+                        placeholder = "e.g. good morning, sale, promo",
+                        terms = ignoredWords.map { it.word },
+                        chipBgColor = c.coral.copy(alpha = 0.14f),
+                        chipFgColor = c.coral,
+                        addButtonFgColor = Color.White,
+                        suggestions = listOf("good morning", "sale", "promo"),
+                        onAddTerms = onAddIgnoredWords,
+                        onRemoveTerm = onRemoveIgnoredWord
+                    )
                 }
 
                 item(key = "hdr_matched") {
@@ -754,6 +703,47 @@ private fun CategoryMixSection(stats: List<CategoryStat>) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TermRuleCard(
+    title: String,
+    subtitle: String,
+    placeholder: String,
+    terms: List<String>,
+    chipBgColor: Color,
+    chipFgColor: Color,
+    onAddTerms: (String) -> Unit,
+    onRemoveTerm: (String) -> Unit,
+    addButtonFgColor: Color = SpoolPaletteCurrent.onAccent,
+    suggestions: List<String> = emptyList()
+) {
+    val c = SpoolPaletteCurrent
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.surface)
+            .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
+            .padding(14.dp)
+    ) {
+        Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        Text(subtitle, color = c.muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        TermFilterEditor(
+            placeholder = placeholder,
+            terms = terms,
+            chipBgColor = chipBgColor,
+            chipFgColor = chipFgColor,
+            addButtonBgColor = chipFgColor,
+            addButtonFgColor = addButtonFgColor,
+            suggestions = suggestions,
+            onAddTerms = onAddTerms,
+            onRemoveTerm = onRemoveTerm
+        )
     }
 }
 

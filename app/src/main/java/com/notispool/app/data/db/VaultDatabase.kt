@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NotificationEntity::class,
         AppRuleEntity::class,
         WatchKeywordEntity::class,
-        ThreadRuleEntity::class
+        ThreadRuleEntity::class,
+        IgnoredWordEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class VaultDatabase : RoomDatabase() {
@@ -66,6 +67,18 @@ abstract class VaultDatabase : RoomDatabase() {
             }
         }
 
+        // Words or phrases ignored so matching notifications are skipped before saving.
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS ignored_words (" +
+                        "word TEXT NOT NULL PRIMARY KEY, " +
+                        "createdAt INTEGER NOT NULL DEFAULT 0" +
+                        ")"
+                )
+            }
+        }
+
         @Volatile
         private var instance: VaultDatabase? = null
 
@@ -76,7 +89,7 @@ abstract class VaultDatabase : RoomDatabase() {
                     VaultDatabase::class.java,
                     "notispool_vault.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

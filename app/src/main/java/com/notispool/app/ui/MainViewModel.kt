@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.notispool.app.NotispoolApp
 import com.notispool.app.data.db.AppRuleCount
+import com.notispool.app.data.db.IgnoredWordEntity
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.data.db.ThreadRuleEntity
 import com.notispool.app.data.db.ThreadSummary
@@ -183,6 +184,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val watchKeywords: StateFlow<List<WatchKeywordEntity>> = repo.observeWatchKeywords()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val ignoredWords: StateFlow<List<IgnoredWordEntity>> = repo.observeIgnoredWords()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val excludedContacts: StateFlow<List<ThreadRuleEntity>> = repo.observeExcludedContacts()
@@ -445,6 +449,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeWatchKeyword(keyword: String) {
         viewModelScope.launch { repo.deleteWatchKeyword(keyword) }
+    }
+
+    fun addIgnoredWords(raw: String) {
+        viewModelScope.launch { repo.addIgnoredWords(raw) }
+    }
+
+    fun removeIgnoredWord(word: String) {
+        viewModelScope.launch { repo.deleteIgnoredWord(word) }
     }
 
     fun setThemeMode(mode: ThemeMode) = repo.setThemeMode(mode)

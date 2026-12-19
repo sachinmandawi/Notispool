@@ -116,6 +116,7 @@ class NotiListenerService : NotificationListenerService() {
                     }
 
                     val keywords = repo.getWatchKeywordsSync()
+                    val ignoredWords = repo.getIgnoredWordsSync()
                     val threadRuleCache = HashMap<String, ThreadRuleEntity?>()
                     var anySavedOrFlagged = false
 
@@ -144,6 +145,12 @@ class NotiListenerService : NotificationListenerService() {
                                 SpoolLogger.w("Deleted", "FLAGGED $appLabel | $threadTitle")
                                 anySavedOrFlagged = true
                             }
+                            continue
+                        }
+
+                        val ignoredMatch = CategoryClassifier.matchIgnoredWord(threadTitle, entry.text, ignoredWords)
+                        if (ignoredMatch != null) {
+                            SpoolLogger.i("Filter", "SKIP [ignored_word=$ignoredMatch] $appLabel | $threadTitle")
                             continue
                         }
 

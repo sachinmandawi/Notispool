@@ -22,4 +22,21 @@ class CategoryClassifierTest {
         assertEquals("refund", CategoryClassifier.matchKeyword("Amazon", "Your REFUND is processed", kws))
         assertNull(CategoryClassifier.matchKeyword("Rohan", "Kal milte hain", kws))
     }
+
+    @Test
+    fun matchesIgnoredWordsAcrossTitleBodyAndLineBreaks() {
+        val ignored = listOf("good morning", "sale", "promo")
+        assertEquals("good morning", CategoryClassifier.matchIgnoredWord("Rohan", "☀️Good\n  morning everyone!", ignored))
+        assertEquals("sale", CategoryClassifier.matchIgnoredWord("Flipkart", "Big Billion SALE starts now", ignored))
+        assertEquals("promo", CategoryClassifier.matchIgnoredWord("Promo Deals", "Flat 50% off today", ignored))
+        assertNull(CategoryClassifier.matchIgnoredWord("Bank Alert", "OTP 481920 for login", ignored))
+    }
+
+    @Test
+    fun parsesCommaAndNewlineSeparatedTermsSafely() {
+        assertEquals(
+            listOf("good morning", "sale", "promo"),
+            CategoryClassifier.parseTerms("  Good   Morning , sale,\npromo, a, , SALE ")
+        )
+    }
 }

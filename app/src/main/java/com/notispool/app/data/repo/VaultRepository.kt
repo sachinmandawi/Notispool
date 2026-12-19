@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import com.notispool.app.data.db.AppRuleCount
 import com.notispool.app.data.db.AppRuleEntity
+import com.notispool.app.data.db.IgnoredWordEntity
 import com.notispool.app.data.db.NotificationDao
 import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.data.db.ThreadRuleEntity
@@ -13,6 +14,7 @@ import com.notispool.app.data.db.WatchKeywordEntity
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultPrefs
 import com.notispool.app.data.prefs.VaultSettings
+import com.notispool.app.domain.CategoryClassifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +65,7 @@ class VaultRepository(
     fun observeThreadRule(threadKey: String): Flow<ThreadRuleEntity?> = dao.observeThreadRule(threadKey)
     fun observeExcludedContacts(): Flow<List<ThreadRuleEntity>> = dao.observeExcludedThreadRules()
     fun observeWatchKeywords(): Flow<List<WatchKeywordEntity>> = dao.observeWatchKeywords()
+    fun observeIgnoredWords(): Flow<List<IgnoredWordEntity>> = dao.observeIgnoredWords()
     fun observeTimestampsLastWeek(): Flow<List<Long>> = dao.observeTimestampsSince(startOfSevenDaysAgoMs())
 
     suspend fun loadInstalledApps(): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
@@ -231,14 +234,23 @@ class VaultRepository(
     suspend fun getMutedCountToday(): Int = dao.getMutedCountSince(startOfTodayMs())
     suspend fun getUnreadCountSync(): Int = dao.getUnreadCountSync()
     suspend fun getWatchKeywordsSync(): List<String> = dao.getWatchKeywordsSync()
+    suspend fun getIgnoredWordsSync(): List<String> = dao.getIgnoredWordsSync()
 
     suspend fun addWatchKeyword(keyword: String) {
-        val clean = keyword.trim().lowercase()
-        if (clean.length < 2) return
-        dao.addWatchKeyword(WatchKeywordEntity(keyword = clean))
+        for (term in CategoryClassifier.parseTerms(keyword)) {
+            dao.addWatchKeyword(WatchKeywordEntity(keyword = term))
+        }
     }
 
     suspend fun deleteWatchKeyword(keyword: String) = dao.deleteWatchKeyword(keyword)
+
+    suspend fun addIgnoredWords(raw: String) {
+        for (term in CategoryClassifier.parseTerms(raw)) {
+            dao.addIgnoredWord(IgnoredWordEntity(word = term))
+        }
+    }
+
+    suspend fun deleteIgnoredWord(word: String) = dao.deleteIgnoredWord(word)
 
     suspend fun purgeExpired() {
         val days = prefs.settings.value.retentionDays
