@@ -320,7 +320,7 @@ internal fun DonatePageContent(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "100% local, open-source & ad-free. If the app helps you recover messages, your support keeps updates coming.",
+                            text = "100% local, open-source & ad-free. If the app helps you recover messages, a coffee keeps updates coming.",
                             color = c.muted,
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
@@ -399,7 +399,32 @@ internal fun DonatePageContent(
             }
         }
 
-        // Other Payment Methods: UPI, Binance Pay & Buy Me a Coffee Link
+        // Support Link (Buy Me a Coffee)
+        item {
+            DonateSectionLabel("SUPPORT LINK")
+            DonateGroupCard(bg = cardBg, border = cardBorder) {
+                DonatePaymentRow(
+                    iconRes = R.drawable.ic_buymeacoffee,
+                    iconBoxBg = BmcYellow,
+                    iconBoxBorder = Color.Transparent,
+                    iconSizeDp = 21,
+                    title = "Buy Me a Coffee",
+                    badgeText = null,
+                    badgeBg = Color.Transparent,
+                    badgeFg = Color.Transparent,
+                    value = UpdateChecker.BUY_ME_A_COFFEE_DISPLAY,
+                    copied = copiedKey == "bmc",
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        copiedKey = "bmc"
+                        copySeq += 1
+                        onCopyDonation("Support link", UpdateChecker.BUY_ME_A_COFFEE_URL)
+                    }
+                )
+            }
+        }
+
+        // Other Payment Methods (UPI & Binance Pay)
         item {
             DonateSectionLabel("OTHER PAYMENT METHODS")
             DonateGroupCard(bg = cardBg, border = cardBorder) {
@@ -442,29 +467,6 @@ internal fun DonatePageContent(
                         copiedKey = "binance"
                         copySeq += 1
                         onCopyDonation("Binance Pay ID", UpdateChecker.BINANCE_UID)
-                    }
-                )
-                HorizontalDivider(
-                    color = c.lineSoft,
-                    thickness = 0.6.dp,
-                    modifier = Modifier.padding(start = 66.dp, end = 14.dp)
-                )
-                DonatePaymentRow(
-                    iconRes = R.drawable.ic_buymeacoffee,
-                    iconBoxBg = BmcYellow,
-                    iconBoxBorder = Color.Transparent,
-                    iconSizeDp = 21,
-                    title = "Buy Me a Coffee Link",
-                    badgeText = null,
-                    badgeBg = Color.Transparent,
-                    badgeFg = Color.Transparent,
-                    value = UpdateChecker.BUY_ME_A_COFFEE_DISPLAY,
-                    copied = copiedKey == "bmc",
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        copiedKey = "bmc"
-                        copySeq += 1
-                        onCopyDonation("Support link", UpdateChecker.BUY_ME_A_COFFEE_URL)
                     }
                 )
             }
