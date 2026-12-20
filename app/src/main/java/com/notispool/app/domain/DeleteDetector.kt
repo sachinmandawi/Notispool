@@ -25,7 +25,11 @@ object DeleteDetector {
     private val stripInvisible = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]")
     private val trailingPunct = Regex("[.!।\\s]+$")
     private val leadingPrefix = Regex("^[^:.!?\\n]{1,40}:\\s+")
-    private val namedDeletePattern = Regex("^[^:.!?\\n]{1,40}\\s+(unsent|removed|deleted) (a|this) message$")
+    private val namedDeletePattern = Regex(
+        "^(?!(?:i|we|he|she|they|why|how|if|when|someone|nobody|dont|don't)\\s)" +
+            "(?!.*\\b(?:accidentally|just|already|never|also|maybe|probably)\\b)" +
+            "[^:.!?\\n\\s]+(?:\\s+[^:.!?\\n\\s]+)?\\s+(unsent|removed) a message$"
+    )
 
     private fun normalizeCandidates(text: String): List<String> {
         val cleaned = text
