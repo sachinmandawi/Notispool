@@ -15,6 +15,7 @@ import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultPrefs
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.domain.CategoryClassifier
+import com.notispool.app.domain.TrashPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +68,8 @@ class VaultRepository(
     fun observeWatchKeywords(): Flow<List<WatchKeywordEntity>> = dao.observeWatchKeywords()
     fun observeIgnoredWords(): Flow<List<IgnoredWordEntity>> = dao.observeIgnoredWords()
     fun observeTimestampsLastWeek(): Flow<List<Long>> = dao.observeTimestampsSince(startOfSevenDaysAgoMs())
+    fun observeTrashed(): Flow<List<NotificationEntity>> = dao.observeTrashed()
+    fun observeTrashedCount(): Flow<Int> = dao.observeTrashedCount()
 
     suspend fun loadInstalledApps(): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -144,6 +147,20 @@ class VaultRepository(
     suspend fun markNotificationRead(id: Long) = dao.markNotificationRead(id)
     suspend fun markMutedTodayRead() = dao.markMutedTodayRead(startOfTodayMs())
     suspend fun markAllRead() = dao.markAllRead()
+    suspend fun trashThread(threadKey: String, trashedAtMs: Long = System.currentTimeMillis()): Long {
+        dao.trashThread(threadKey, trashedAtMs)
+        return trashedAtMs
+    }
+
+    suspend fun trashNotification(id: Long, trashedAtMs: Long = System.currentTimeMillis()): Long {
+        dao.trashById(id, trashedAtMs)
+        return trashedAtMs
+    }
+
+    suspend fun restoreNotification(id: Long) = dao.restoreById(id)
+    suspend fun restoreTrashedBatch(trashedAtMs: Long) = dao.restoreBatch(trashedAtMs)
+    suspend fun deleteForever(id: Long) = dao.deleteById(id)
+    suspend fun emptyTrash() = dao.emptyTrash()
     suspend fun deleteThread(threadKey: String) = dao.deleteThread(threadKey)
     suspend fun deleteNotification(id: Long) = dao.deleteById(id)
     suspend fun clearAll() = dao.clearAll()
@@ -253,9 +270,12 @@ class VaultRepository(
     suspend fun deleteIgnoredWord(word: String) = dao.deleteIgnoredWord(word)
 
     suspend fun purgeExpired() {
+        val now = System.currentTimeMillis()
+        // Trash Bin items always expire after 7 days regardless of active vault retention.
+        dao.purgeTrashOlderThan(TrashPolicy.expiryCutoffMs(now))
         val days = prefs.settings.value.retentionDays
         if (days <= 0) return
-        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(days.toLong())
+        val cutoff = now - TimeUnit.DAYS.toMillis(days.toLong())
         dao.purgeOlderThan(cutoff)
     }
 

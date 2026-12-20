@@ -1431,7 +1431,10 @@ enum class SpoolToastTone { SUCCESS, INFO, WARN, ERROR }
 data class SpoolToastData(
     val id: Long,
     val message: String,
-    val tone: SpoolToastTone = SpoolToastTone.SUCCESS
+    val tone: SpoolToastTone = SpoolToastTone.SUCCESS,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null,
+    val durationMs: Long = 2_000L
 )
 
 /**
@@ -1447,7 +1450,7 @@ fun SpoolToastHost(
     val c = SpoolPaletteCurrent
     LaunchedEffect(toast?.id) {
         if (toast != null) {
-            delay(2_000L)
+            delay(toast.durationMs)
             onDismiss()
         }
     }
@@ -1490,6 +1493,23 @@ fun SpoolToastHost(
                     fontWeight = FontWeight.Medium,
                     maxLines = 2
                 )
+                if (data.actionLabel != null && data.onAction != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = data.actionLabel,
+                        color = c.accent,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.pillActive)
+                            .clickable {
+                                onDismiss()
+                                data.onAction.invoke()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
     }

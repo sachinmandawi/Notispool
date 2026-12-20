@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Favorite
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
@@ -95,8 +97,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.BuildConfig
 import com.notispool.app.data.db.IgnoredWordEntity
+import com.notispool.app.data.db.NotificationEntity
 import com.notispool.app.data.db.ThreadRuleEntity
 import com.notispool.app.data.db.WatchKeywordEntity
+import com.notispool.app.domain.TrashPolicy
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.data.prefs.VaultSettings
 import com.notispool.app.ui.components.ChoicePickerDialog
@@ -118,12 +122,16 @@ import com.notispool.app.util.UpdateChecker
 import com.notispool.app.util.UpdateOutcome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private enum class SettingsPage(val title: String) {
     MAIN("Settings"),
     THEMES("Themes"),
     PERMISSIONS("Permissions"),
     BACKUP_DATA("Backup & Data"),
+    TRASH_BIN("Trash Bin"),
     SYSTEM_LOGS("System & Logs"),
     DONATE("Donate")
 }
@@ -136,6 +144,8 @@ fun SettingsScreen(
     batteryExempt: Boolean,
     logsOpen: Boolean,
     totalSaved: Int,
+    trashedItems: List<NotificationEntity>,
+    trashedCount: Int,
     excludedContacts: List<ThreadRuleEntity>,
     watchKeywords: List<WatchKeywordEntity>,
     ignoredWords: List<IgnoredWordEntity>,
@@ -162,6 +172,9 @@ fun SettingsScreen(
     onAddIgnoredWords: (String) -> Unit,
     onRemoveIgnoredWord: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onRestoreFromTrash: (Long) -> Unit,
+    onDeleteForever: (Long) -> Unit,
+    onEmptyTrash: () -> Unit,
     onOpenListenerSettings: () -> Unit,
     onRebindListener: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -185,13 +198,14 @@ fun SettingsScreen(
     var showWatchKeywordsDialog by remember { mutableStateOf(false) }
     var showIgnoredWordsDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var showEmptyTrashDialog by remember { mutableStateOf(false) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateOutcome.Available?>(null) }
     var showReleasesFallback by remember { mutableStateOf(false) }
 
     BackHandler(enabled = !logsOpen && activePage != SettingsPage.MAIN) {
-        activePage = SettingsPage.MAIN
+        activePage = if (activePage == SettingsPage.TRASH_BIN) SettingsPage.BACKUP_DATA else SettingsPage.MAIN
     }
 
     val (statusText, statusColor) = when {
@@ -226,7 +240,14 @@ fun SettingsScreen(
         ) {
             IconButton(
                 onClick = {
-                    if (activePage == SettingsPage.MAIN) onBack() else activePage = SettingsPage.MAIN
+                    activePage = when (activePage) {
+                        SettingsPage.MAIN -> {
+                            onBack()
+                            return@IconButton
+                        }
+                        SettingsPage.TRASH_BIN -> SettingsPage.BACKUP_DATA
+                        else -> SettingsPage.MAIN
+                    }
                 }
             ) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = c.text)
@@ -242,7 +263,8 @@ fun SettingsScreen(
         AnimatedContent(
             targetState = activePage,
             transitionSpec = {
-                val forward = targetState != SettingsPage.MAIN
+                val forward = targetState != SettingsPage.MAIN &&
+                    !(initialState == SettingsPage.TRASH_BIN && targetState == SettingsPage.BACKUP_DATA)
                 if (forward) {
                     (slideInHorizontally(tween(200)) { it / 4 } + fadeIn(tween(170))) togetherWith
                         (slideOutHorizontally(tween(170)) { -it / 6 } + fadeOut(tween(130)))
@@ -463,7 +485,11 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Storage,
                                     iconTint = c.cyan,
                                     title = "Backup & Data",
-                                    subtitle = "Export, import, auto-clean & reset",
+                                    subtitle = if (trashedCount > 0) {
+                                        "Export, import, auto-clean & trash ($trashedCount)"
+                                    } else {
+                                        "Export, import, auto-clean & trash"
+                                    },
                                     trailing = { ChevronTrailing() },
                                     onClick = { activePage = SettingsPage.BACKUP_DATA }
                                 )
@@ -693,6 +719,19 @@ fun SettingsScreen(
                                     trailing = { ChevronTrailing() },
                                     onClick = { showRetentionPicker = true }
                                 )
+                                GroupDivider()
+                                SettingActionRow(
+                                    icon = Icons.Rounded.RestoreFromTrash,
+                                    iconTint = if (trashedCount > 0) c.amber else c.muted,
+                                    title = "Trash Bin",
+                                    subtitle = if (trashedCount == 0) {
+                                        "Empty • Deleted items kept for 7 days"
+                                    } else {
+                                        "$trashedCount items • Auto-deletes after 7 days"
+                                    },
+                                    trailing = { ChevronTrailing() },
+                                    onClick = { activePage = SettingsPage.TRASH_BIN }
+                                )
                             }
                         }
 
@@ -762,6 +801,157 @@ fun SettingsScreen(
                                     subtitle = "Delete all $totalSaved saved alerts from this device",
                                     onClick = { showClearDialog = true }
                                 )
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.TRASH_BIN -> {
+                    val nowMs = System.currentTimeMillis()
+                    val dateFmt = remember { SimpleDateFormat("dd MMM, h:mm a", Locale.US) }
+                    if (trashedItems.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(c.surface.copy(alpha = if (activeMeta.hasArt) 0.88f else 1f))
+                                    .border(0.8.dp, c.lineSoft, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RestoreFromTrash,
+                                    contentDescription = null,
+                                    tint = c.muted,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Text("Trash is empty", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Deleted chats and alerts stay here for 7 days so you can restore them.",
+                                color = c.muted,
+                                fontSize = 12.5.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item(key = "trash_header") {
+                                CategoryGroupCard {
+                                    SettingActionRow(
+                                        icon = Icons.Rounded.DeleteSweep,
+                                        iconTint = c.coral,
+                                        titleColor = c.coral,
+                                        title = "Empty Trash",
+                                        subtitle = "Permanently remove all $trashedCount items",
+                                        onClick = { showEmptyTrashDialog = true }
+                                    )
+                                }
+                            }
+                            items(trashedItems, key = { it.id }) { item ->
+                                val trashedAt = item.trashedAt ?: nowMs
+                                val expiryText = TrashPolicy.expiryLabel(trashedAt, nowMs)
+                                val postedLabel = dateFmt.format(Date(item.postedAt))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (activeMeta.hasArt) c.surface.copy(alpha = 0.88f) else c.surface)
+                                        .border(
+                                            0.8.dp,
+                                            if (activeMeta.hasArt) c.lineSoft.copy(alpha = 0.65f) else c.lineSoft,
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${item.appLabel} • ${item.title}",
+                                            color = c.text,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = expiryText,
+                                            color = c.amber,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(c.amber.copy(alpha = 0.14f))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = item.text,
+                                        color = c.muted,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = postedLabel,
+                                            color = c.dim,
+                                            fontSize = 11.sp
+                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "Restore",
+                                                color = c.accent,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(c.pillActive)
+                                                    .clickable { onRestoreFromTrash(item.id) }
+                                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(c.coral.copy(alpha = 0.12f))
+                                                    .clickable { onDeleteForever(item.id) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteForever,
+                                                    contentDescription = "Delete forever",
+                                                    tint = c.coral,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1055,6 +1245,17 @@ fun SettingsScreen(
             confirmColor = c.coral,
             onConfirm = onClearHistory,
             onDismiss = { showClearDialog = false }
+        )
+    }
+
+    if (showEmptyTrashDialog) {
+        SpoolConfirmDialog(
+            title = "Empty Trash?",
+            message = "Permanently delete all $trashedCount items in Trash? This cannot be undone.",
+            confirmLabel = "Empty Trash",
+            confirmColor = c.coral,
+            onConfirm = onEmptyTrash,
+            onDismiss = { showEmptyTrashDialog = false }
         )
     }
 
