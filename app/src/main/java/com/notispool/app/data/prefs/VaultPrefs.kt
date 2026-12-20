@@ -100,6 +100,9 @@ class VaultPrefs(context: Context) {
         putInt(KEY_DIGEST_MINUTE, minute.coerceIn(0, 59))
     }
 
+    fun getLastUpdateCheckMs(): Long = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+    fun setLastUpdateCheckMs(value: Long) = update { putLong(KEY_LAST_UPDATE_CHECK_MS, value) }
+
     companion object {
         private const val KEY_DISCLOSURE = "disclosure_accepted"
         private const val KEY_LOCK = "biometric_lock_enabled"
@@ -114,5 +117,6 @@ class VaultPrefs(context: Context) {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_LIGHT_THEME_ID = "light_theme_id"
         private const val KEY_DARK_THEME_ID = "dark_theme_id"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
     }
 }

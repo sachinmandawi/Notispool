@@ -208,6 +208,40 @@ class MainActivity : FragmentActivity() {
                 }
 
                 val tab by viewModel.tab.collectAsStateWithLifecycle()
+
+                var autoUpdate by remember { mutableStateOf<com.notispool.app.util.UpdateOutcome.Available?>(null) }
+                var showAutoUpdate by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    val p = applicationContext.getSharedPreferences("notispool_prefs", Context.MODE_PRIVATE)
+                    val now = System.currentTimeMillis()
+                    val last = p.getLong("last_update_check_ms", 0L)
+                    if (now - last < 24L * 60L * 60L * 1000L) return@LaunchedEffect
+                    val res = UpdateChecker.checkForUpdates(BuildConfig.VERSION_NAME)
+                    p.edit().putLong("last_update_check_ms", System.currentTimeMillis()).apply()
+                    if (res is com.notispool.app.util.UpdateOutcome.Available) {
+                        autoUpdate = res
+                        showAutoUpdate = true
+                    }
+                }
+
+                if (showAutoUpdate && autoUpdate != null) {
+                    val u = autoUpdate!!
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showAutoUpdate = false },
+                        title = { Text("Update available") },
+                        text = { Text("Notispool ${u.latestVersion} is available (current v${BuildConfig.VERSION_NAME}).") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val url = u.downloadUrl.ifBlank { u.releaseUrl }
+                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+                                showAutoUpdate = false
+                            }) { Text("Download") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showAutoUpdate = false }) { Text("Later") }
+                        }
+                    )
+                }
                 val filter by viewModel.filter.collectAsStateWithLifecycle()
                 val appFilter by viewModel.appFilter.collectAsStateWithLifecycle()
                 val query by viewModel.query.collectAsStateWithLifecycle()
