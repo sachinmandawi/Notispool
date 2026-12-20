@@ -67,10 +67,12 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,6 +88,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,6 +202,7 @@ fun SettingsScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateOutcome.Available?>(null) }
     var showReleasesFallback by remember { mutableStateOf(false) }
+    val mainListState = androidx.compose.foundation.lazy.rememberLazyListState()
 
     BackHandler(enabled = !logsOpen && activePage != SettingsPage.MAIN) {
         activePage = if (activePage == SettingsPage.TRASH_BIN) SettingsPage.BACKUP_DATA else SettingsPage.MAIN
@@ -275,6 +279,7 @@ fun SettingsScreen(
             when (page) {
                 SettingsPage.MAIN -> {
                     LazyColumn(
+                        state = mainListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 28.dp)
                     ) {
@@ -1200,13 +1205,56 @@ fun SettingsScreen(
     }
 
     availableUpdate?.let { update ->
-        SpoolConfirmDialog(
-            title = "Update available • ${update.latestVersion}",
-            message = "A newer version of Notispool is available on GitHub Releases.",
-            confirmLabel = "Download",
-            confirmColor = c.accent,
-            onConfirm = { onOpenUrl(update.downloadUrl) },
-            onDismiss = { availableUpdate = null }
+        val ctx = LocalContext.current
+        var downloading by remember(update.latestVersion) { mutableStateOf(false) }
+        var progress by remember(update.latestVersion) { mutableStateOf(0f) }
+        AlertDialog(
+            onDismissRequest = { if (!downloading) availableUpdate = null },
+            containerColor = c.card,
+            title = { Text("Update available • ${update.latestVersion}", color = c.text) },
+            text = {
+                Column {
+                    Text("A newer version of Notispool is available.", color = c.muted, fontSize = 14.sp)
+                    if (downloading) {
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(
+                            progress = { progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = c.accent
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("${(progress * 100).toInt()}%", color = c.muted, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (downloading) return@TextButton
+                    val url = update.downloadUrl.ifBlank { "" }
+                    if (url.isBlank()) {
+                        onOpenUrl(update.releaseUrl)
+                        return@TextButton
+                    }
+                    downloading = true
+                    scope.launch {
+                        UpdateChecker.downloadAndInstallApk(
+                            context = ctx,
+                            downloadUrl = url,
+                            onProgress = { p -> progress = p },
+                            onComplete = { downloading = false; availableUpdate = null },
+                            onError = { _ ->
+                                downloading = false
+                                android.widget.Toast.makeText(ctx, "Download failed", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }) { Text(if (downloading) "Downloading..." else "Download", color = c.accent) }
+            },
+            dismissButton = {
+                if (!downloading) {
+                    TextButton(onClick = { availableUpdate = null }) { Text("Later", color = c.muted) }
+                }
+            }
         )
     }
 
