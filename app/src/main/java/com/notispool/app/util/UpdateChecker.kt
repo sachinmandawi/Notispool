@@ -99,6 +99,99 @@ object UpdateChecker {
             }
         }
 
+    suspend fun downloadAndInstallApk(
+        context: android.content.Context,
+        downloadUrl: String,
+        onProgress: (Float) -> Unit,
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
+    ) = withContext(Dispatchers.IO) {
+        val outputFile = java.io.File(context.cacheDir, "Notispool_latest_update.apk")
+        var realConn: HttpURLConnection? = null
+        try {
+            var currentUrl = downloadUrl
+            var redirectCount = 0
+            while (redirectCount < 5) {
+                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    setRequestProperty("User-Agent", "Notispool-Android/${BuildConfig.VERSION_NAME}")
+                    instanceFollowRedirects = false
+                }
+                val code = conn.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                    code == HttpURLConnection.HTTP_SEE_OTHER || code == 307 || code == 308) {
+                    val nextUrl = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    if (nextUrl.isNullOrBlank()) { withContext(Dispatchers.Main) { onError("Invalid redirect URL") }; return@withContext }
+                    currentUrl = URL(URL(currentUrl), nextUrl).toString()
+                    redirectCount++
+                } else {
+                    realConn = conn
+                    break
+                }
+            }
+            val finalConn = realConn ?: run { withContext(Dispatchers.Main) { onError("Too many redirects") }; return@withContext }
+            if (finalConn.responseCode != HttpURLConnection.HTTP_OK) {
+                withContext(Dispatchers.Main) { onError("Download failed (HTTP ${finalConn.responseCode})") }
+                return@withContext
+            }
+            val totalBytes = finalConn.contentLengthLong
+            if (outputFile.exists()) outputFile.delete()
+            finalConn.inputStream.use { input ->
+                java.io.FileOutputStream(outputFile).use { output ->
+                    val buffer = ByteArray(8192)
+                    var bytesRead: Int
+                    var totalRead = 0L
+                    while (input.read(buffer).also { bytesRead = it } != -1) {
+                        output.write(buffer, 0, bytesRead)
+                        totalRead += bytesRead
+                        if (totalBytes > 0L) {
+                            withContext(Dispatchers.Main) { onProgress(totalRead.toFloat() / totalBytes.toFloat()) }
+                        }
+                    }
+                }
+            }
+            withContext(Dispatchers.Main) { onProgress(1f) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outputFile)
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            withContext(Dispatchers.Main) { onComplete() }
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) { onError(e.localizedMessage ?: "Download failed") }
+        } finally {
+            realConn?.disconnect()
+        }
+    }
+
+    fun formatReleaseNotes(raw: String): String {
+        if (raw.isBlank()) return ""
+        val lines = raw.replace("\r\n", "\n").trim().lines()
+        val out = mutableListOf<String>()
+        var firstHeadingDone = false
+        for (line in lines) {
+            val t = line.trim()
+            when {
+                t.isEmpty() -> { if (out.isNotEmpty() && out.last().isNotEmpty()) out.add("") }
+                t.startsWith("### ") -> out.add("🔹 " + t.removePrefix("### ").trim())
+                t.startsWith("## ") -> {
+                    val title = t.removePrefix("## ").trim()
+                    out.add((if (!firstHeadingDone) "✨ " else "🛠 ") + title)
+                    firstHeadingDone = true
+                }
+                t.startsWith("# ") -> out.add("🎉 " + t.removePrefix("# ").trim())
+                t.startsWith("- ") || t.startsWith("* ") -> out.add("• " + t.drop(2).trim())
+                Regex("^\\d+\\.\\s+").containsMatchIn(t) -> out.add("• " + t.replaceFirst(Regex("^\\d+\\.\\s+"), ""))
+                else -> out.add(t)
+            }
+        }
+        return out.joinToString("\n").trim()
+    }
+
     internal fun isAllowedGithubUrl(url: String): Boolean {
         val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase(Locale.US) ?: return false

@@ -233,12 +233,8 @@ class MainActivity : FragmentActivity() {
                     val p = applicationContext.getSharedPreferences("notispool_prefs", Context.MODE_PRIVATE)
                     val current = BuildConfig.VERSION_NAME
                     val seen = p.getString("last_seen_whats_new_version", null)
-                    if (seen == null) {
-                        p.edit().putString("last_seen_whats_new_version", current).apply()
-                        return@LaunchedEffect
-                    }
                     if (seen == current) return@LaunchedEffect
-                    val notes = UpdateChecker.getReleaseNotes(current).getOrNull().orEmpty()
+                    val notes = UpdateChecker.formatReleaseNotes(UpdateChecker.getReleaseNotes(current).getOrNull().orEmpty())
                     p.edit().putString("last_seen_whats_new_version", current).apply()
                     if (notes.isNotBlank()) {
                         whatsNewNotes = notes
@@ -248,19 +244,49 @@ class MainActivity : FragmentActivity() {
 
                 if (showAutoUpdate && autoUpdate != null) {
                     val u = autoUpdate!!
+                    var downloading by remember { mutableStateOf(false) }
+                    var progress by remember { mutableStateOf(0f) }
                     androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { showAutoUpdate = false },
+                        onDismissRequest = { if (!downloading) showAutoUpdate = false },
                         title = { Text("Update available") },
-                        text = { Text("Notispool ${u.latestVersion} is available (current v${BuildConfig.VERSION_NAME}).") },
+                        text = {
+                            androidx.compose.foundation.layout.Column {
+                                Text("Notispool ${u.latestVersion} is available (current v${BuildConfig.VERSION_NAME}).")
+                                if (downloading) {
+                                    Spacer(Modifier.height(10.dp))
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { progress.coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("${(progress * 100).toInt()}%")
+                                }
+                            }
+                        },
                         confirmButton = {
                             TextButton(onClick = {
-                                val url = u.downloadUrl.ifBlank { u.releaseUrl }
-                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
-                                showAutoUpdate = false
-                            }) { Text("Download") }
+                                if (downloading) return@TextButton
+                                val url = u.downloadUrl.ifBlank { "" }
+                                if (url.isBlank()) {
+                                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.releaseUrl))) } catch (_: Exception) {}
+                                    return@TextButton
+                                }
+                                downloading = true
+                                lifecycleScope.launch {
+                                    UpdateChecker.downloadAndInstallApk(
+                                        context = this@MainActivity,
+                                        downloadUrl = url,
+                                        onProgress = { p -> progress = p },
+                                        onComplete = { downloading = false; showAutoUpdate = false },
+                                        onError = { msg -> downloading = false; android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show() }
+                                    )
+                                }
+                            }) { Text(if (downloading) "Downloading..." else "Download") }
                         },
                         dismissButton = {
-                            TextButton(onClick = { showAutoUpdate = false }) { Text("Later") }
+                            if (!downloading) {
+                                TextButton(onClick = { showAutoUpdate = false }) { Text("Later") }
+                            }
                         }
                     )
                 }
@@ -268,7 +294,7 @@ class MainActivity : FragmentActivity() {
                 if (showWhatsNew && whatsNewNotes != null) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { showWhatsNew = false },
-                        title = { Text("What's new in v${BuildConfig.VERSION_NAME}") },
+                        title = { Text("🎉 What's new in v${BuildConfig.VERSION_NAME}") },
                         text = {
                             androidx.compose.foundation.layout.Column(
                                 modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())

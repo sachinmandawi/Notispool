@@ -1202,9 +1202,7 @@ fun SettingsScreen(
     availableUpdate?.let { update ->
         SpoolConfirmDialog(
             title = "Update available • ${update.latestVersion}",
-            message = update.releaseNotes.ifBlank {
-                "A newer version of Notispool is available on GitHub Releases."
-            },
+            message = "A newer version of Notispool is available on GitHub Releases.",
             confirmLabel = "Download",
             confirmColor = c.accent,
             onConfirm = { onOpenUrl(update.downloadUrl) },
