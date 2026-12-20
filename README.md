@@ -39,3 +39,9 @@ Push to `main` (GitHub Actions runs unit tests + builds APKs) or run locally wit
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
 ```
+
+## Contributing
+Pull requests, bug reports, and ideas are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License & Credits
+Licensed under [GPL-3.0](LICENSE). Curated light/dark palettes and procedural wallpaper art are adapted from [AntiGem](https://github.com/antigem/antigem) (also available in [antigem-themes](https://github.com/sachinmandawi/antigem-themes)).
