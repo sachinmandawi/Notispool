@@ -1210,7 +1210,7 @@ fun SettingsScreen(
         var progress by remember(update.latestVersion) { mutableStateOf(0f) }
         AlertDialog(
             onDismissRequest = { if (!downloading) availableUpdate = null },
-            containerColor = c.card,
+            containerColor = c.surface,
             title = { Text("Update available • ${update.latestVersion}", color = c.text) },
             text = {
                 Column {
