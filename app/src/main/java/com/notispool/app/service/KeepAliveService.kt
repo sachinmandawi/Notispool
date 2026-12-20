@@ -23,8 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Silent foreground guard that keeps capture alive on aggressive OEMs (HyperOS/MIUI/Vivo/Oppo)
- * and publishes the live daily saved count as the launcher icon badge number.
+ * Silent foreground guard that keeps capture alive on aggressive OEMs (HyperOS/MIUI/Vivo/Oppo).
  */
 class KeepAliveService : Service() {
 
@@ -32,11 +31,16 @@ class KeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createChannel()
+        createChannel(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        val repo = (application as NotispoolApp).repository
+        if (intent?.action == ACTION_STOP ||
+            !repo.settings.value.keepAliveEnabled ||
+            !NotiListenerService.isEnabled(this)
+        ) {
+            isRunning = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -46,6 +50,7 @@ class KeepAliveService : Service() {
         val initialDeleted = intent?.getIntExtra(EXTRA_DELETED_COUNT, -1) ?: -1
         val initialUnread = intent?.getIntExtra(EXTRA_UNREAD_COUNT, -1) ?: -1
         val initialNotification = buildNotification(
+            context = this,
             todayCount = initialCount.coerceAtLeast(0),
             deletedCount = initialDeleted.coerceAtLeast(0),
             unreadCount = initialUnread.coerceAtLeast(0)
@@ -61,10 +66,12 @@ class KeepAliveService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, initialNotification)
             }
+            isRunning = true
             if (initialCount < 0 || initialUnread < 0) {
                 refreshAsync()
             }
         }.onFailure {
+            isRunning = false
             SpoolLogger.e("Guard", "startForeground failed", it)
             stopSelf()
         }
@@ -80,73 +87,18 @@ class KeepAliveService : Service() {
             val unread = repo.getUnreadCountSync()
             runCatching {
                 val nm = getSystemService(NotificationManager::class.java)
-                nm.notify(NOTIFICATION_ID, buildNotification(today, deleted, unread))
+                nm?.notify(NOTIFICATION_ID, buildNotification(this@KeepAliveService, today, deleted, unread))
             }
             LauncherBadge.sync(this@KeepAliveService, unread, repo.settings.value.launcherBadgeEnabled)
         }
     }
 
-    private fun buildNotification(todayCount: Int, deletedCount: Int, unreadCount: Int): Notification {
-        val settings = (application as NotispoolApp).repository.settings.value
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        }
-        val pi = PendingIntent.getActivity(
-            this,
-            2001,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val title = when {
-            settings.capturePaused -> "Notispool paused"
-            unreadCount > 0 -> "$unreadCount unread • $todayCount saved today"
-            todayCount > 0 -> "$todayCount saved today"
-            else -> "Notispool active"
-        }
-
-        val subtitle = when {
-            settings.capturePaused -> "Tap to resume recording"
-            deletedCount > 0 -> "$deletedCount deleted caught • Offline vault"
-            else -> "Recording locally • Zero internet"
-        }
-
-        return NotificationCompat.Builder(this, CHANNEL_ID_SILENT)
-            .setSmallIcon(R.drawable.ic_stat_notispool)
-            .setContentTitle(title)
-            .setContentText(subtitle)
-            .setContentIntent(pi)
-            .setOngoing(true)
-            .setSilent(true)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setNumber(0)
-            .build()
-    }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isRunning = false
         scope.cancel()
         super.onDestroy()
-    }
-
-    private fun createChannel() {
-        val nm = getSystemService(NotificationManager::class.java)
-        val silentChannel = NotificationChannel(
-            CHANNEL_ID_SILENT,
-            "Background Vault Guard",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Keeps notification capture alive reliably in the background."
-            setShowBadge(false)
-            enableLights(false)
-            enableVibration(false)
-            setSound(null, null)
-        }
-        nm.createNotificationChannel(silentChannel)
     }
 
     companion object {
@@ -157,25 +109,121 @@ class KeepAliveService : Service() {
         private const val EXTRA_DELETED_COUNT = "extra_deleted_count"
         private const val EXTRA_UNREAD_COUNT = "extra_unread_count"
 
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
+        private fun createChannel(context: Context) {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            val silentChannel = NotificationChannel(
+                CHANNEL_ID_SILENT,
+                "Background Vault Guard",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Keeps notification capture alive reliably in the background."
+                setShowBadge(false)
+                enableLights(false)
+                enableVibration(false)
+                setSound(null, null)
+            }
+            nm.createNotificationChannel(silentChannel)
+        }
+
+        fun buildNotification(
+            context: Context,
+            todayCount: Int,
+            deletedCount: Int,
+            unreadCount: Int
+        ): Notification {
+            val appCtx = context.applicationContext
+            val settings = (appCtx as NotispoolApp).repository.settings.value
+            val openIntent = Intent(appCtx, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val pi = PendingIntent.getActivity(
+                appCtx,
+                2001,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val title = when {
+                settings.capturePaused -> "Notispool paused"
+                unreadCount > 0 -> "$unreadCount unread • $todayCount saved today"
+                todayCount > 0 -> "$todayCount saved today"
+                else -> "Notispool active"
+            }
+
+            val subtitle = when {
+                settings.capturePaused -> "Tap to resume recording"
+                deletedCount > 0 -> "$deletedCount deleted caught • Offline vault"
+                else -> "Recording locally • No trackers"
+            }
+
+            return NotificationCompat.Builder(appCtx, CHANNEL_ID_SILENT)
+                .setSmallIcon(R.drawable.ic_stat_notispool)
+                .setContentTitle(title)
+                .setContentText(subtitle)
+                .setContentIntent(pi)
+                .setOngoing(true)
+                .setSilent(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setNumber(0)
+                .build()
+        }
+
         fun start(context: Context) {
+            val appCtx = context.applicationContext
+            val app = appCtx as? NotispoolApp ?: return
+            if (!app.repository.settings.value.keepAliveEnabled || !NotiListenerService.isEnabled(appCtx)) {
+                return
+            }
             runCatching {
-                val intent = Intent(context, KeepAliveService::class.java)
-                ContextCompat.startForegroundService(context, intent)
+                val intent = Intent(appCtx, KeepAliveService::class.java)
+                ContextCompat.startForegroundService(appCtx, intent)
             }.onFailure {
                 SpoolLogger.w("Guard", "Start skipped: ${it.javaClass.simpleName}: ${it.message}")
             }
         }
 
+        fun refresh(context: Context) {
+            val appCtx = context.applicationContext
+            val app = appCtx as? NotispoolApp ?: return
+            if (!app.repository.settings.value.keepAliveEnabled || !NotiListenerService.isEnabled(appCtx)) {
+                if (isRunning) stop(appCtx)
+                return
+            }
+            if (!isRunning) {
+                start(appCtx)
+                return
+            }
+            CoroutineScope(Dispatchers.IO).launch {
+                val repo = app.repository
+                updateCounts(
+                    context = appCtx,
+                    todayCount = repo.getTodayCountSync(),
+                    deletedCount = repo.getDeletedCountSync(),
+                    unreadCount = repo.getUnreadCountSync()
+                )
+            }
+        }
+
         fun updateCounts(context: Context, todayCount: Int, deletedCount: Int, unreadCount: Int) {
-            val app = context.applicationContext as? NotispoolApp ?: return
-            if (!app.repository.settings.value.keepAliveEnabled) return
-            runCatching {
-                val intent = Intent(context.applicationContext, KeepAliveService::class.java).apply {
-                    putExtra(EXTRA_TODAY_COUNT, todayCount)
-                    putExtra(EXTRA_DELETED_COUNT, deletedCount)
-                    putExtra(EXTRA_UNREAD_COUNT, unreadCount)
+            val appCtx = context.applicationContext
+            val app = appCtx as? NotispoolApp ?: return
+            if (!app.repository.settings.value.keepAliveEnabled || !NotiListenerService.isEnabled(appCtx)) {
+                if (isRunning) stop(appCtx)
+                return
+            }
+            if (isRunning) {
+                runCatching {
+                    createChannel(appCtx)
+                    val nm = appCtx.getSystemService(NotificationManager::class.java) ?: return
+                    nm.notify(NOTIFICATION_ID, buildNotification(appCtx, todayCount, deletedCount, unreadCount))
                 }
-                ContextCompat.startForegroundService(context.applicationContext, intent)
             }
         }
 
@@ -192,8 +240,9 @@ class KeepAliveService : Service() {
         }
 
         fun stop(context: Context) {
+            isRunning = false
             runCatching {
-                context.stopService(Intent(context, KeepAliveService::class.java))
+                context.applicationContext.stopService(Intent(context.applicationContext, KeepAliveService::class.java))
             }
         }
     }

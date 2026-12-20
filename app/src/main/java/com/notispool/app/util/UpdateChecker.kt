@@ -1,13 +1,16 @@
 package com.notispool.app.util
 
 import com.notispool.app.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 sealed interface UpdateOutcome {
     data class UpToDate(val version: String) : UpdateOutcome
@@ -29,12 +32,18 @@ object UpdateChecker {
     const val GITHUB_NEW_ISSUE_URL = "$GITHUB_REPO_URL/issues/new"
     private const val GITHUB_API_URL = "https://api.github.com/repos/sachinmandawi/Notispool/releases/latest"
 
-    const val UPI_ID = "darkcaptain@ybl"
-    const val BINANCE_UID = "1138545342"
+    private val ALLOWED_HOSTS = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com"
+    )
+
+    const val BUY_ME_A_COFFEE_DISPLAY = "buymeacoffee.com/smandavi202"
+    const val BUY_ME_A_COFFEE_URL = "https://$BUY_ME_A_COFFEE_DISPLAY"
 
     suspend fun checkForUpdates(currentVersion: String = BuildConfig.VERSION_NAME): UpdateOutcome =
         withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val connection = (URL(GITHUB_API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("Accept", "application/vnd.github+json")
@@ -54,35 +63,48 @@ object UpdateChecker {
                 } finally {
                     connection.disconnect()
                 }
-            }.getOrElse { err ->
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
                 UpdateOutcome.Error(err.localizedMessage ?: "Check your internet connection")
             }
         }
 
+    internal fun isAllowedGithubUrl(url: String): Boolean {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+        val host = uri.host?.lowercase(Locale.US) ?: return false
+        val validPort = uri.port == -1 || uri.port == 443
+        return scheme == "https" && host in ALLOWED_HOSTS && validPort && uri.userInfo == null
+    }
+
+    internal fun isAllowedExternalUrl(url: String): Boolean =
+        isAllowedGithubUrl(url) || url.trim() == BUY_ME_A_COFFEE_URL
+
     internal fun parseReleaseResponse(jsonText: String, currentVersion: String): UpdateOutcome {
         val json = JSONObject(jsonText)
         val rawTag = json.optString("tag_name", "").trim()
-        val latest = normalizeVersion(rawTag)
-        val releaseUrl = json.optString("html_url", GITHUB_RELEASES_URL).ifBlank { GITHUB_RELEASES_URL }
-        val notes = json.optString("body", "").trim()
+        val rawReleaseUrl = if (json.isNull("html_url")) "" else json.optString("html_url", "").trim()
+        val releaseUrl = rawReleaseUrl.takeIf(::isAllowedGithubUrl) ?: GITHUB_RELEASES_URL
+        val notes = if (json.isNull("body")) "" else json.optString("body", "").trim()
 
         var downloadUrl = releaseUrl
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
-                val name = asset.optString("name", "")
-                val url = asset.optString("browser_download_url", "")
-                if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                val name = if (asset.isNull("name")) "" else asset.optString("name", "")
+                val url = if (asset.isNull("browser_download_url")) "" else asset.optString("browser_download_url", "").trim()
+                if (name.endsWith(".apk", ignoreCase = true) && isAllowedGithubUrl(url)) {
                     downloadUrl = url
                     break
                 }
             }
         }
 
-        return if (isNewerVersion(latest, currentVersion)) {
+        return if (isNewerVersion(rawTag, currentVersion)) {
             UpdateOutcome.Available(
-                latestVersion = rawTag.ifBlank { "v$latest" },
+                latestVersion = rawTag,
                 downloadUrl = downloadUrl,
                 releaseUrl = releaseUrl,
                 releaseNotes = notes
@@ -93,20 +115,17 @@ object UpdateChecker {
     }
 
     internal fun isNewerVersion(latestRaw: String, currentRaw: String): Boolean {
-        val latest = normalizeVersion(latestRaw)
-        val current = normalizeVersion(currentRaw)
-        if (latest.isEmpty()) return false
-
-        val lParts = latest.split('.').mapNotNull { it.toIntOrNull() }
-        val cParts = current.split('.').mapNotNull { it.toIntOrNull() }
-        val maxLen = maxOf(lParts.size, cParts.size)
+        val latest = parseSemVer(latestRaw) ?: return false
+        val current = parseSemVer(currentRaw) ?: return false
+        val maxLen = maxOf(latest.parts.size, current.parts.size)
         for (i in 0 until maxLen) {
-            val l = lParts.getOrElse(i) { 0 }
-            val c = cParts.getOrElse(i) { 0 }
+            val l = latest.parts.getOrElse(i) { 0 }
+            val c = current.parts.getOrElse(i) { 0 }
             if (l > c) return true
             if (l < c) return false
         }
-        return false
+        // Stable release (no prerelease tag) is newer than a prerelease with same numbers.
+        return latest.preRelease == null && current.preRelease != null
     }
 
     fun buildBugReportUrl(
@@ -143,10 +162,21 @@ object UpdateChecker {
         return "$GITHUB_NEW_ISSUE_URL?title=$encTitle&body=$encBody"
     }
 
-    private fun normalizeVersion(raw: String): String =
-        raw.trim()
-            .removePrefix("v")
-            .removePrefix("V")
-            .substringBefore('-')
-            .substringBefore('+')
+    private data class ParsedVersion(val parts: List<Int>, val preRelease: String?)
+
+    private fun parseSemVer(raw: String): ParsedVersion? {
+        val trimmed = raw.trim().removePrefix("v").removePrefix("V").substringBefore('+')
+        if (trimmed.isEmpty()) return null
+        val core = trimmed.substringBefore('-')
+        val pre = trimmed.substringAfter('-', "").takeIf { it.isNotEmpty() }
+        val segs = core.split('.')
+        if (segs.isEmpty()) return null
+        val parts = ArrayList<Int>(segs.size)
+        for (s in segs) {
+            val n = s.toIntOrNull() ?: return null
+            if (n < 0) return null
+            parts.add(n)
+        }
+        return ParsedVersion(parts = parts, preRelease = pre)
+    }
 }

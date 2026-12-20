@@ -53,7 +53,7 @@ interface NotificationDao {
         WHERE id = (
             SELECT id FROM notifications
             WHERE threadKey = :threadKey AND isDeleted = 0 AND trashedAt IS NULL
-            ORDER BY postedAt DESC LIMIT 1
+            ORDER BY postedAt DESC, id DESC LIMIT 1
         )
     """)
     suspend fun markLastDeleted(threadKey: String)
@@ -69,6 +69,9 @@ interface NotificationDao {
 
     @Query("UPDATE notifications SET isRead = 1 WHERE isRead = 0 AND trashedAt IS NULL")
     suspend fun markAllRead()
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE id IN (:ids) AND isRead = 0 AND trashedAt IS NULL")
+    suspend fun markIdsRead(ids: List<Long>)
 
     @Query("UPDATE notifications SET trashedAt = :trashedAt WHERE id = :id AND trashedAt IS NULL")
     suspend fun trashById(id: Long, trashedAt: Long)
@@ -115,6 +118,9 @@ interface NotificationDao {
     @Query("SELECT * FROM notifications WHERE trashedAt IS NULL ORDER BY postedAt DESC LIMIT 600")
     fun observeFeed(): Flow<List<NotificationEntity>>
 
+    @Query("SELECT * FROM notifications WHERE trashedAt IS NULL AND postedAt >= :startOfDayMs ORDER BY postedAt DESC")
+    fun observeTodayItems(startOfDayMs: Long): Flow<List<NotificationEntity>>
+
     @Query("SELECT * FROM notifications WHERE threadKey = :threadKey AND trashedAt IS NULL ORDER BY postedAt ASC")
     fun observeThread(threadKey: String): Flow<List<NotificationEntity>>
 
@@ -133,13 +139,13 @@ interface NotificationDao {
             COALESCE(tr.pinned, 0) AS isPinned,
             COALESCE(tr.muted, 0) AS isMuted
         FROM notifications n
-        INNER JOIN (
-            SELECT threadKey, MAX(id) AS maxId
-            FROM notifications
-            WHERE isChat = 1 AND trashedAt IS NULL
-            GROUP BY threadKey
-        ) latest ON n.id = latest.maxId
         LEFT JOIN thread_rules tr ON n.threadKey = tr.threadKey
+        WHERE n.isChat = 1 AND n.trashedAt IS NULL
+          AND n.id = (
+              SELECT n2.id FROM notifications n2
+              WHERE n2.threadKey = n.threadKey AND n2.isChat = 1 AND n2.trashedAt IS NULL
+              ORDER BY n2.postedAt DESC, n2.id DESC LIMIT 1
+          )
         ORDER BY COALESCE(tr.pinned, 0) DESC, n.postedAt DESC
     """)
     fun observeChatThreads(): Flow<List<ThreadSummary>>
@@ -156,11 +162,17 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM notifications WHERE trashedAt IS NULL AND isDeleted = 1")
     fun observeDeletedCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM notifications WHERE trashedAt IS NULL AND isDeleted = 1 AND postedAt >= :startOfDayMs")
+    fun observeDeletedCountSince(startOfDayMs: Long): Flow<Int>
+
     @Query("SELECT COUNT(*) FROM notifications WHERE trashedAt IS NULL AND isDeleted = 1")
     suspend fun getDeletedCountSync(): Int
 
     @Query("SELECT COUNT(*) FROM notifications WHERE trashedAt IS NULL AND isMatched = 1")
     fun observeMatchedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE trashedAt IS NULL AND isMatched = 1 AND postedAt >= :startOfDayMs")
+    fun observeMatchedCountSince(startOfDayMs: Long): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM notifications WHERE trashedAt IS NULL AND isDigestMuted = 1 AND postedAt >= :startOfDayMs")
     fun observeMutedTodayCount(startOfDayMs: Long): Flow<Int>
@@ -182,7 +194,11 @@ interface NotificationDao {
     """)
     fun observeUnreadFeedCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM notifications WHERE trashedAt IS NULL AND isDigestMuted = 1 AND postedAt >= :startOfDayMs AND isRead = 0")
+    @Query("""
+        SELECT COUNT(*) FROM notifications n
+        LEFT JOIN thread_rules tr ON n.threadKey = tr.threadKey
+        WHERE n.trashedAt IS NULL AND n.isDigestMuted = 1 AND n.postedAt >= :startOfDayMs AND n.isRead = 0 AND COALESCE(tr.muted, 0) = 0
+    """)
     fun observeUnreadMutedTodayCount(startOfDayMs: Long): Flow<Int>
 
     @Query("""

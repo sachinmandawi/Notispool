@@ -63,18 +63,24 @@ fun Modifier.themeCardWallpaper(spec: SpoolThemeSpec): Modifier {
     return this.then(
         remember(spec.id, spec.bg, screenWidth) {
             Modifier.drawWithCache {
+                if (size.width <= 0f || size.height <= 0f) {
+                    return@drawWithCache onDrawBehind {}
+                }
                 val layer = obtainGraphicsLayer()
                 layer.compositingStrategy = CompositingStrategy.Offscreen
                 val w = size.width.toInt().coerceAtLeast(1)
                 val h = size.height.toInt().coerceAtLeast(1)
                 layer.record(size = IntSize(w, h)) {
                     drawRect(spec.bgColor)
-                    val s = size.width / screenWidth
+                    val s = (size.width / screenWidth).coerceAtLeast(0.001f)
                     val own = drawContext.size
                     scale(s, s, pivot = Offset.Zero) {
-                        drawContext.size = Size(screenWidth, own.height / s)
-                        art()
-                        drawContext.size = own
+                        try {
+                            drawContext.size = Size(screenWidth, own.height / s)
+                            art()
+                        } finally {
+                            drawContext.size = own
+                        }
                     }
                 }
                 onDrawBehind { drawLayer(layer) }
@@ -93,6 +99,9 @@ fun Modifier.spoolScreenWallpaper(
     return this.then(
         remember(themeId, baseColor, alpha) {
             Modifier.drawWithCache {
+                if (size.width <= 0f || size.height <= 0f) {
+                    return@drawWithCache onDrawBehind {}
+                }
                 val layer = obtainGraphicsLayer()
                 layer.compositingStrategy = CompositingStrategy.Offscreen
                 val w = size.width.toInt().coerceAtLeast(1)

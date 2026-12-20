@@ -1,5 +1,6 @@
 package com.notispool.app.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -36,14 +37,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -57,7 +55,6 @@ import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PauseCircleOutline
-import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Radar
@@ -77,7 +74,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,7 +116,6 @@ import com.notispool.app.ui.theme.SpoolThemeSpec
 import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.UpdateChecker
 import com.notispool.app.util.UpdateOutcome
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -199,6 +194,7 @@ fun SettingsScreen(
     var showIgnoredWordsDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showEmptyTrashDialog by remember { mutableStateOf(false) }
+    var deleteForeverTargetId by remember { mutableStateOf<Long?>(null) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateOutcome.Available?>(null) }
@@ -337,7 +333,11 @@ fun SettingsScreen(
                                     val dName = SpoolThemeCatalog.find(settings.darkThemeId)?.name ?: "Dark"
                                     "Auto • $lName / $dName"
                                 }
-                                ThemeMode.MATERIAL -> "Material You • Dynamic colors"
+                                ThemeMode.MATERIAL -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    "Material You • Dynamic colors"
+                                } else {
+                                    "Auto (Android 12+ for dynamic)"
+                                }
                                 ThemeMode.LIGHT -> "Light • ${activeMeta.displayName}"
                                 ThemeMode.DARK -> "Dark • ${activeMeta.displayName}"
                             }
@@ -512,7 +512,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Favorite,
                                     iconTint = c.coral,
                                     title = "Donate",
-                                    subtitle = "UPI & Binance Pay • Tap to copy",
+                                    subtitle = "Buy Me a Coffee • Support development",
                                     trailing = { ChevronTrailing() },
                                     onClick = { activePage = SettingsPage.DONATE }
                                 )
@@ -742,7 +742,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.FileUpload,
                                     iconTint = c.accent,
                                     title = "Save JSON backup (.json)",
-                                    subtitle = "Write full backup file to storage",
+                                    subtitle = "Latest 2,000 active alerts to storage",
                                     trailing = { ChevronTrailing() },
                                     onClick = onSaveJsonFile
                                 )
@@ -798,7 +798,11 @@ fun SettingsScreen(
                                     iconTint = c.coral,
                                     titleColor = c.coral,
                                     title = "Clear history",
-                                    subtitle = "Delete all $totalSaved saved alerts from this device",
+                                    subtitle = if (trashedCount > 0) {
+                                        "Permanently delete $totalSaved saved + $trashedCount Trash"
+                                    } else {
+                                        "Delete all $totalSaved saved alerts from this device"
+                                    },
                                     onClick = { showClearDialog = true }
                                 )
                             }
@@ -939,7 +943,7 @@ fun SettingsScreen(
                                                     .size(30.dp)
                                                     .clip(CircleShape)
                                                     .background(c.coral.copy(alpha = 0.12f))
-                                                    .clickable { onDeleteForever(item.id) },
+                                                    .clickable { deleteForeverTargetId = item.id },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
@@ -1027,91 +1031,12 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.DONATE -> {
-                    var copiedKey by remember { mutableStateOf<String?>(null) }
-                    LaunchedEffect(copiedKey) {
-                        if (copiedKey != null) {
-                            delay(1600L)
-                            copiedKey = null
-                        }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
-                    ) {
-                        item {
-                            CategoryGroupCard {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(c.coral.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Favorite,
-                                            contentDescription = null,
-                                            tint = c.coral,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Spacer(Modifier.width(14.dp))
-                                    Column {
-                                        Text(
-                                            "Support Notispool",
-                                            color = c.text,
-                                            fontSize = 15.5.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            "Ad-free & local-first. Tap any ID below to copy.",
-                                            color = c.muted,
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 17.sp
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            CategoryLabel("SUPPORT CHANNELS")
-                            CategoryGroupCard {
-                                DonationCopyRow(
-                                    icon = Icons.Rounded.Payments,
-                                    iconTint = c.accent,
-                                    title = "UPI • ${UpdateChecker.UPI_ID}",
-                                    subtitle = "Tap to copy UPI ID",
-                                    copied = copiedKey == "upi",
-                                    onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        copiedKey = "upi"
-                                        onCopyDonation("UPI ID", UpdateChecker.UPI_ID)
-                                    }
-                                )
-                                GroupDivider()
-                                DonationCopyRow(
-                                    icon = Icons.Rounded.AccountBalanceWallet,
-                                    iconTint = c.amber,
-                                    title = "Binance • ${UpdateChecker.BINANCE_UID}",
-                                    subtitle = "Tap to copy Binance UID",
-                                    copied = copiedKey == "binance",
-                                    onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        copiedKey = "binance"
-                                        onCopyDonation("Binance UID", UpdateChecker.BINANCE_UID)
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    DonatePageContent(
+                        onOpenUrl = onOpenUrl,
+                        onShareApp = onShareApp,
+                        onReportBug = onReportBug,
+                        onCopyDonation = onCopyDonation
+                    )
                 }
             }
         }
@@ -1229,7 +1154,7 @@ fun SettingsScreen(
             terms = ignoredWords.map { it.word },
             chipBgColor = c.coral.copy(alpha = 0.14f),
             chipFgColor = c.coral,
-            addButtonFgColor = Color.White,
+            addButtonFgColor = SpoolThemeCatalog.pickOn(c.coral),
             suggestions = listOf("good morning", "sale", "promo"),
             onAddTerms = onAddIgnoredWords,
             onRemoveTerm = onRemoveIgnoredWord,
@@ -1240,11 +1165,26 @@ fun SettingsScreen(
     if (showClearDialog) {
         SpoolConfirmDialog(
             title = "Clear history?",
-            message = "Delete all saved notifications from this device?",
+            message = if (trashedCount > 0) {
+                "Permanently delete all $totalSaved saved alerts and $trashedCount Trash Bin items from this device? Logs will also be cleared."
+            } else {
+                "Permanently delete all $totalSaved saved notifications and diagnostic logs from this device?"
+            },
             confirmLabel = "Clear all",
             confirmColor = c.coral,
             onConfirm = onClearHistory,
             onDismiss = { showClearDialog = false }
+        )
+    }
+
+    deleteForeverTargetId?.let { targetId ->
+        SpoolConfirmDialog(
+            title = "Delete permanently?",
+            message = "Remove this item from Trash forever? This cannot be undone.",
+            confirmLabel = "Delete",
+            confirmColor = c.coral,
+            onConfirm = { onDeleteForever(targetId) },
+            onDismiss = { deleteForeverTargetId = null }
         )
     }
 
@@ -1367,33 +1307,6 @@ private fun StatusChipCell(label: String, value: String, color: Color, modifier:
         Text(value, color = color, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
         Text(label, color = c.muted, fontSize = 11.sp)
     }
-}
-
-@Composable
-private fun DonationCopyRow(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    copied: Boolean,
-    onClick: () -> Unit
-) {
-    val c = SpoolPaletteCurrent
-    SettingActionRow(
-        icon = icon,
-        iconTint = iconTint,
-        title = title,
-        subtitle = if (copied) "Copied to clipboard" else subtitle,
-        trailing = {
-            Icon(
-                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                contentDescription = "Copy",
-                tint = if (copied) c.accent else c.muted,
-                modifier = Modifier.size(17.dp)
-            )
-        },
-        onClick = onClick
-    )
 }
 
 @Composable

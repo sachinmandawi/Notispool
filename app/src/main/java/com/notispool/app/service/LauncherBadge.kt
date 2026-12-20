@@ -61,7 +61,9 @@ object LauncherBadge {
 
         if (!enabled || unreadCount <= 0) {
             runCatching { nmCompat.cancel(BADGE_NOTIFICATION_ID) }
-            KeepAliveService.clearOwnAlertBadges(appContext)
+            if (unreadCount <= 0) {
+                KeepAliveService.clearOwnAlertBadges(appContext)
+            }
             if (lastLoggedState != 0) {
                 lastLoggedState = 0
                 SpoolLogger.i("Badge", "Cleared (unread=$unreadCount, enabled=$enabled)")

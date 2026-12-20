@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -42,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
@@ -99,6 +101,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -112,6 +115,7 @@ import com.notispool.app.domain.CategoryClassifier
 import com.notispool.app.ui.VaultFilter
 import com.notispool.app.ui.VaultTab
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeCatalog
 import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
 import com.notispool.app.util.AppIconCache
 import kotlinx.coroutines.delay
@@ -131,16 +135,19 @@ private val tagSeeds = listOf(
 )
 
 fun accentForSeed(seed: String): Color =
-    tagSeeds[abs(seed.hashCode()) % tagSeeds.size]
+    tagSeeds[(seed.hashCode() and 0x7FFFFFFF) % tagSeeds.size]
 
 /**
- * Blocks taps and drags on full-screen overlay screens from leaking through
- * to underlying tabs stacked in the root Box.
+ * Blocks unconsumed taps on full-screen overlay screens from leaking through
+ * to underlying tabs stacked in the root Box without cancelling child clicks.
  */
 fun Modifier.consumeOverlayTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
-            awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            event.changes.forEach { change ->
+                if (!change.isConsumed) change.consume()
+            }
         }
     }
 }
@@ -174,6 +181,13 @@ fun formatTimeCountdown(hour24: Int, minute: Int): String {
     }
 }
 
+private fun isYesterday(epochMs: Long): Boolean {
+    val yest = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val item = Calendar.getInstance().apply { timeInMillis = epochMs }
+    return item.get(Calendar.YEAR) == yest.get(Calendar.YEAR) &&
+        item.get(Calendar.DAY_OF_YEAR) == yest.get(Calendar.DAY_OF_YEAR)
+}
+
 fun formatCompactTime(context: Context, epochMs: Long): String {
     val cal = Calendar.getInstance()
     val todayYear = cal.get(Calendar.YEAR)
@@ -185,7 +199,7 @@ fun formatCompactTime(context: Context, epochMs: Long): String {
     return when {
         itemYear == todayYear && itemDay == todayDay ->
             SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(epochMs))
-        itemYear == todayYear && itemDay == todayDay - 1 -> "Yesterday"
+        isYesterday(epochMs) -> "Yesterday"
         else -> DateUtils.formatDateTime(
             context,
             epochMs,
@@ -204,7 +218,7 @@ fun formatDayHeader(context: Context, epochMs: Long): String {
 
     return when {
         itemYear == todayYear && itemDay == todayDay -> "Today"
-        itemYear == todayYear && itemDay == todayDay - 1 -> "Yesterday"
+        isYesterday(epochMs) -> "Yesterday"
         else -> DateUtils.formatDateTime(
             context,
             epochMs,
@@ -267,33 +281,48 @@ fun rememberAppIcon(packageName: String?): ImageBitmap? {
 }
 
 /**
- * Large, crisp circular notification count badge (always a true readable circle).
+ * Compact, geometrically circular notification count badge (sleek pill for 2+ digits).
  */
 @Composable
 fun CountCircleBadge(
     count: Int,
     backgroundColor: Color,
     contentColor: Color = Color.White,
-    size: Dp = 24.dp,
+    size: Dp = 18.dp,
+    borderWidth: Dp = 0.dp,
+    borderColor: Color = Color.Transparent,
     modifier: Modifier = Modifier
 ) {
     if (count <= 0) return
     val text = if (count > 99) "99+" else count.toString()
+    val isSingleDigit = text.length == 1
+    val textSize = when {
+        size <= 16.dp -> 9.sp
+        size <= 18.dp -> 9.5.sp
+        else -> 10.sp
+    }
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = size, minHeight = size)
             .clip(CircleShape)
             .background(backgroundColor)
-            .padding(horizontal = if (text.length > 1) 6.dp else 0.dp),
+            .then(
+                if (borderWidth > 0.dp) Modifier.border(borderWidth, borderColor, CircleShape)
+                else Modifier
+            )
+            .padding(horizontal = if (isSingleDigit) 2.dp else 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = contentColor,
-            fontSize = if (size >= 24.dp) 11.5.sp else 10.sp,
+            fontSize = textSize,
+            lineHeight = textSize,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -435,11 +464,12 @@ fun AppIconCircle(
                 count = badgeCount,
                 backgroundColor = c.accent,
                 contentColor = c.onAccent,
-                size = 20.dp,
+                size = 16.dp,
+                borderWidth = 1.dp,
+                borderColor = c.bg,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 4.dp, y = (-3).dp)
-                    .border(1.5.dp, c.bg, CircleShape)
+                    .offset(x = 3.dp, y = (-2).dp)
             )
         }
     }
@@ -816,7 +846,7 @@ fun SpoolBottomBar(
                 active = selected == VaultTab.DIGEST,
                 badge = unreadMutedBadge,
                 badgeColor = c.mint,
-                badgeTextColor = Color.White,
+                badgeTextColor = SpoolThemeCatalog.pickOn(c.mint),
                 modifier = Modifier.weight(1f)
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -867,11 +897,12 @@ private fun BottomNavCell(
                     count = badge,
                     backgroundColor = badgeColor,
                     contentColor = badgeTextColor,
-                    size = 19.dp,
+                    size = 16.dp,
+                    borderWidth = 1.dp,
+                    borderColor = c.dockBg,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = (-6).dp, y = (-3).dp)
-                        .border(1.5.dp, c.dockBg, CircleShape)
+                        .offset(x = (-8).dp, y = (-2).dp)
                 )
             }
         }
@@ -897,8 +928,8 @@ fun CustomTimePickerDialog(
 ) {
     val c = SpoolPaletteCurrent
     val haptics = LocalHapticFeedback.current
-    var isPm by remember { mutableStateOf(initialHour24 >= 12) }
-    var hour12 by remember {
+    var isPm by remember(initialHour24, initialMinute) { mutableStateOf(initialHour24 >= 12) }
+    var hour12 by remember(initialHour24, initialMinute) {
         mutableIntStateOf(
             when {
                 initialHour24 == 0 -> 12
@@ -907,7 +938,7 @@ fun CustomTimePickerDialog(
             }
         )
     }
-    var minute by remember { mutableIntStateOf(initialMinute.coerceIn(0, 59)) }
+    var minute by remember(initialHour24, initialMinute) { mutableIntStateOf(initialMinute.coerceIn(0, 59)) }
 
     val hour24 = when {
         isPm && hour12 == 12 -> 12
@@ -1212,13 +1243,20 @@ fun SpoolConfirmDialog(
             modifier = Modifier.padding(horizontal = 18.dp)
         )
         Spacer(Modifier.height(6.dp))
-        Text(
-            text = message,
-            color = c.muted,
-            fontSize = 13.5.sp,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(horizontal = 18.dp)
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 260.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+        ) {
+            Text(
+                text = message,
+                color = c.muted,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp
+            )
+        }
         Spacer(Modifier.height(14.dp))
         Row(
             modifier = Modifier
@@ -1317,6 +1355,7 @@ fun TermFilterEditor(
     val c = SpoolPaletteCurrent
     val haptics = LocalHapticFeedback.current
     var draft by remember { mutableStateOf("") }
+    var draftHint by remember { mutableStateOf<String?>(null) }
 
     fun submitDraft() {
         val parsed = CategoryClassifier.parseTerms(draft)
@@ -1324,6 +1363,9 @@ fun TermFilterEditor(
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onAddTerms(draft)
             draft = ""
+            draftHint = null
+        } else if (draft.isNotBlank()) {
+            draftHint = "Enter at least 2 characters"
         }
     }
 
@@ -1350,7 +1392,10 @@ fun TermFilterEditor(
                 }
                 BasicTextField(
                     value = draft,
-                    onValueChange = { draft = it },
+                    onValueChange = {
+                        draft = it
+                        draftHint = null
+                    },
                     singleLine = true,
                     textStyle = TextStyle(color = c.text, fontSize = 13.5.sp),
                     cursorBrush = SolidColor(addButtonBgColor),
@@ -1369,6 +1414,15 @@ fun TermFilterEditor(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add", tint = addButtonFgColor, modifier = Modifier.size(20.dp))
             }
+        }
+        draftHint?.let { hint ->
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = hint,
+                color = c.amber,
+                fontSize = 11.5.sp,
+                modifier = Modifier.padding(start = 12.dp)
+            )
         }
 
         if (missingSuggestions.isNotEmpty()) {
@@ -1491,7 +1545,8 @@ fun SpoolToastHost(
                     color = c.text,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 2
+                    maxLines = 2,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (data.actionLabel != null && data.onAction != null) {
                     Spacer(Modifier.width(10.dp))

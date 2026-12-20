@@ -52,6 +52,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.data.db.ThreadSummary
+import com.notispool.app.ui.VaultFilter
 import com.notispool.app.ui.components.ChatAvatar
 import com.notispool.app.ui.components.CountCircleBadge
 import com.notispool.app.ui.components.SpoolConfirmDialog
@@ -60,6 +61,7 @@ import com.notispool.app.ui.components.SpoolDialogActionRow
 import com.notispool.app.ui.components.SpoolEmptyState
 import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeCatalog
 
 /**
  * Clean edge-to-edge chatting-app Chats list with large circular avatars,
@@ -72,6 +74,9 @@ fun ChatsScreen(
     todayCount: Int,
     permEnabled: Boolean,
     listenerConnected: Boolean,
+    activeFilter: VaultFilter,
+    isSearching: Boolean,
+    hasAppFilter: Boolean,
     onEnableClick: () -> Unit,
     onChooseApps: () -> Unit,
     onOpenFeed: () -> Unit,
@@ -104,14 +109,19 @@ fun ChatsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 10.dp)
+                    ) {
                         Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(tint))
                         Spacer(Modifier.width(10.dp))
                         Text(
                             text = if (isWaiting) "Listener not bound yet" else "Notification access is off",
                             color = c.text,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -125,6 +135,21 @@ fun ChatsScreen(
         if (chats.isEmpty()) {
             item(key = "empty") {
                 when {
+                    isSearching -> SpoolEmptyState(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        title = "No matching chats",
+                        subtitle = "Try another name, app, or message keyword."
+                    )
+                    activeFilter == VaultFilter.DELETED -> SpoolEmptyState(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        title = "No deleted chats",
+                        subtitle = "Chats with unsent or deleted messages appear here."
+                    )
+                    hasAppFilter -> SpoolEmptyState(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        title = "No chats for this app",
+                        subtitle = "Clear the app filter to see all saved chats."
+                    )
                     !permEnabled -> SpoolEmptyState(
                         icon = Icons.Rounded.ChatBubbleOutline,
                         title = "Enable notification access",
@@ -390,11 +415,11 @@ private fun ChatListRow(
                                     else -> c.accent
                                 },
                                 contentColor = when {
-                                    hasUnreadDeleted -> Color.White
+                                    hasUnreadDeleted -> SpoolThemeCatalog.pickOn(c.coral)
                                     chat.isMuted -> c.muted
                                     else -> c.onAccent
                                 },
-                                size = 22.dp
+                                size = 18.dp
                             )
                         }
                     }

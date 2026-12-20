@@ -6,14 +6,15 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
+import androidx.biometric.BiometricPrompt
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -33,20 +34,26 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,16 +63,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.notispool.app.BuildConfig
-import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.security.BiometricGate
+import com.notispool.app.security.LockAvailability
 import com.notispool.app.service.KeepAliveService
 import com.notispool.app.service.LauncherBadge
 import com.notispool.app.service.NotiListenerService
@@ -91,9 +102,10 @@ import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.SpoolLogger
 import com.notispool.app.util.UpdateChecker
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -104,7 +116,12 @@ class MainActivity : FragmentActivity() {
     private var permEnabled by mutableStateOf(false)
     private var notifPermGranted by mutableStateOf(true)
     private var batteryExempt by mutableStateOf(false)
-    private var locked by mutableStateOf(false)
+    private var lockAvailability by mutableStateOf(LockAvailability.READY)
+    private var lockError by mutableStateOf<String?>(null)
+    private var authPromptInFlight = false
+    private var authGeneration = 0L
+    private var lastAuthStartMs = 0L
+    private var skipNextRelock = false
     private var activeToast by mutableStateOf<SpoolToastData?>(null)
     private var toastSeq = 0L
 
@@ -132,14 +149,45 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
 
-        handleLaunchIntent(intent)
+        if (savedInstanceState == null) {
+            handleLaunchIntent(intent)
+        }
         permEnabled = NotiListenerService.isEnabled(this)
         notifPermGranted = LauncherBadge.hasNotificationPermission(this)
         batteryExempt = isIgnoringBatteryOptimizations()
-        locked = viewModel.settings.value.biometricLockEnabled && BiometricGate.canAuthenticate(this)
+        lockAvailability = BiometricGate.checkAvailability(this)
+        if (viewModel.settings.value.biometricLockEnabled) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+            if (savedInstanceState == null) {
+                viewModel.setLocked(true)
+            }
+        }
 
         setContent {
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
+                val settings by viewModel.settings.collectAsStateWithLifecycle()
+                val locked by viewModel.locked.collectAsStateWithLifecycle()
+
+                LaunchedEffect(settings.biometricLockEnabled) {
+                    if (settings.biometricLockEnabled) {
+                        window.setFlags(
+                            WindowManager.LayoutParams.FLAG_SECURE,
+                            WindowManager.LayoutParams.FLAG_SECURE
+                        )
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        viewModel.setLocked(false)
+                        lockError = null
+                    }
+                }
+
+                LaunchedEffect(locked, lockAvailability) {
+                    if (locked && lockAvailability == LockAvailability.READY && !authPromptInFlight) {
+                        promptUnlock()
+                    }
+                }
 
             NotispoolTheme(
                 themeMode = settings.themeMode,
@@ -172,8 +220,8 @@ class MainActivity : FragmentActivity() {
                 val threadMessages by viewModel.threadMessages.collectAsStateWithLifecycle()
                 val totalCount by viewModel.totalCount.collectAsStateWithLifecycle()
                 val todayCount by viewModel.todayCount.collectAsStateWithLifecycle()
-                val deletedCount by viewModel.deletedCount.collectAsStateWithLifecycle()
-                val matchedCount by viewModel.matchedCount.collectAsStateWithLifecycle()
+                val deletedTodayCount by viewModel.deletedTodayCount.collectAsStateWithLifecycle()
+                val matchedTodayCount by viewModel.matchedTodayCount.collectAsStateWithLifecycle()
                 val mutedTodayCount by viewModel.mutedTodayCount.collectAsStateWithLifecycle()
                 val unreadChatCount by viewModel.unreadChatCount.collectAsStateWithLifecycle()
                 val unreadFeedCount by viewModel.unreadFeedCount.collectAsStateWithLifecycle()
@@ -198,10 +246,10 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(openThread) {
                     if (openThread != null) cachedThread = openThread
                 }
-                val hasUnreadInOpenThread = openThread != null && threadMessages.any { !it.isRead }
-                LaunchedEffect(openThread?.threadKey, hasUnreadInOpenThread) {
+                val hasUnreadInOpenThread = !locked && openThread != null && threadMessages.any { !it.isRead }
+                LaunchedEffect(locked, openThread?.threadKey, hasUnreadInOpenThread) {
                     val active = openThread
-                    if (active != null && hasUnreadInOpenThread) {
+                    if (!locked && active != null && hasUnreadInOpenThread) {
                         viewModel.markThreadRead(active.threadKey)
                     }
                 }
@@ -239,9 +287,9 @@ class MainActivity : FragmentActivity() {
                         viewModel.exportVaultJson { json ->
                             lifecycleScope.launch(Dispatchers.IO) {
                                 val ok = runCatching {
-                                    contentResolver.openOutputStream(uri)?.use { out ->
-                                        out.write(json.toByteArray(Charsets.UTF_8))
-                                    }
+                                    val out = contentResolver.openOutputStream(uri)
+                                        ?: error("Could not open destination stream")
+                                    out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                                 }.isSuccess
                                 withContext(Dispatchers.Main) {
                                     showSpoolToast(
@@ -259,15 +307,22 @@ class MainActivity : FragmentActivity() {
                 ) { uri ->
                     if (uri != null) {
                         lifecycleScope.launch(Dispatchers.IO) {
-                            val raw = runCatching {
-                                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                            }.getOrNull()
+                            val readResult = runCatching {
+                                val stream = contentResolver.openInputStream(uri) ?: return@runCatching null
+                                stream.use { readStreamBounded(it, MAX_IMPORT_BYTES) }
+                            }
                             withContext(Dispatchers.Main) {
-                                if (raw.isNullOrBlank()) {
-                                    showSpoolToast("Empty or unreadable file", SpoolToastTone.WARN)
-                                } else {
-                                    viewModel.importVaultBackup(raw) { imported, skipped, error ->
-                                        showImportResultToast(imported, skipped, error)
+                                when {
+                                    readResult.exceptionOrNull() is ImportTooLargeException -> {
+                                        showSpoolToast("File too large (max 10 MB)", SpoolToastTone.ERROR)
+                                    }
+                                    readResult.getOrNull().isNullOrBlank() -> {
+                                        showSpoolToast("Empty or unreadable file", SpoolToastTone.WARN)
+                                    }
+                                    else -> {
+                                        viewModel.importVaultBackup(readResult.getOrThrow()!!) { imported, skipped, error ->
+                                            showImportResultToast(imported, skipped, error)
+                                        }
                                     }
                                 }
                             }
@@ -283,13 +338,14 @@ class MainActivity : FragmentActivity() {
                             viewModel.markNotifPrompted()
                             pendingNotifPromptAtMs = System.currentTimeMillis()
                             openSettingsIfSuppressed = fromUserTap
+                            skipNextRelock = true
                             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     }
                 }
 
-                LaunchedEffect(Unit) {
-                    if (!startupPermsPrompted) {
+                LaunchedEffect(settings.disclosureAccepted, locked) {
+                    if (!locked && settings.disclosureAccepted && !startupPermsPrompted) {
                         startupPermsPrompted = true
                         val hasNotif = LauncherBadge.hasNotificationPermission(this@MainActivity)
                         notifPermGranted = hasNotif
@@ -299,6 +355,7 @@ class MainActivity : FragmentActivity() {
                             pendingNotifPromptAtMs = System.currentTimeMillis()
                             openSettingsIfSuppressed = false
                             startupBatteryChainPending = true
+                            skipNextRelock = true
                             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else if (!batteryExempt) {
                             requestBatteryExemptionDialog()
@@ -309,14 +366,15 @@ class MainActivity : FragmentActivity() {
                 val hasActiveFilter = (tab == VaultTab.THREADS || tab == VaultTab.FEED) &&
                     (filter != VaultFilter.ALL || appFilter != null)
 
-                val shouldInterceptBack = settings.disclosureAccepted && (
-                    locked ||
+                val shouldInterceptBack = locked || (
+                    settings.disclosureAccepted && (
                         logsOpen ||
-                        settingsOpen ||
-                        openThread != null ||
-                        searchOpen ||
-                        hasActiveFilter ||
-                        tab != VaultTab.THREADS
+                            settingsOpen ||
+                            openThread != null ||
+                            searchOpen ||
+                            hasActiveFilter ||
+                            tab != VaultTab.THREADS
+                        )
                     )
                 BackHandler(enabled = shouldInterceptBack) {
                     when {
@@ -342,7 +400,22 @@ class MainActivity : FragmentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize().background(c.bg).then(rootWallpaperMod)) {
-                    if (!settings.disclosureAccepted) {
+                    if (locked) {
+                        LockOverlay(
+                            availability = lockAvailability,
+                            errorMessage = lockError,
+                            onUnlock = { promptUnlock(forceRetry = true) },
+                            onOpenSecuritySettings = ::openSecuritySettings,
+                            onDisableWithoutLock = {
+                                if (BiometricGate.checkAvailability(this@MainActivity) == LockAvailability.NO_DEVICE_LOCK) {
+                                    viewModel.setBiometricLock(false)
+                                    viewModel.setLocked(false)
+                                    lockError = null
+                                    showSpoolToast("App Lock disabled (no screen lock set)", SpoolToastTone.INFO)
+                                }
+                            }
+                        )
+                    } else if (!settings.disclosureAccepted) {
                         OnboardingScreen(
                             onAgreeAndEnable = {
                                 SpoolLogger.i("Onboarding", "Disclosure accepted")
@@ -406,6 +479,9 @@ class MainActivity : FragmentActivity() {
                                         todayCount = todayCount,
                                         permEnabled = permEnabled,
                                         listenerConnected = listenerConnected,
+                                        activeFilter = filter,
+                                        isSearching = query.isNotBlank(),
+                                        hasAppFilter = appFilter != null,
                                         onEnableClick = ::openListenerSettings,
                                         onChooseApps = { viewModel.selectTab(VaultTab.APPS) },
                                         onOpenFeed = { viewModel.selectTab(VaultTab.FEED) },
@@ -452,8 +528,10 @@ class MainActivity : FragmentActivity() {
                                     VaultTab.FEED -> FeedScreen(
                                         items = feed,
                                         activeFilter = filter,
+                                        isSearching = query.isNotBlank(),
+                                        hasAppFilter = appFilter != null,
                                         onMarkRead = viewModel::markNotificationRead,
-                                        onMarkAllRead = viewModel::markAllRead,
+                                        onMarkAllRead = viewModel::markIdsRead,
                                         onCopyText = { copyText("Notification", it, "Copied") },
                                         onDeleteItem = { id ->
                                             viewModel.deleteNotification(id) { stamp ->
@@ -469,6 +547,7 @@ class MainActivity : FragmentActivity() {
                                         apps = filteredApps,
                                         enabledCount = enabledAppsCount,
                                         totalInstalled = allManagedApps.size,
+                                        isSearching = query.isNotBlank(),
                                         onOpenAppHistory = viewModel::openAppHistory,
                                         onToggleSave = viewModel::toggleAppSaveEnabled,
                                         onToggleMute = { pkg, label, muted ->
@@ -484,9 +563,9 @@ class MainActivity : FragmentActivity() {
 
                                     VaultTab.DIGEST -> DigestScreen(
                                         todayCount = todayCount,
-                                        deletedCount = deletedCount,
+                                        deletedCount = deletedTodayCount,
                                         mutedTodayCount = mutedTodayCount,
-                                        matchedCount = matchedCount,
+                                        matchedCount = matchedTodayCount,
                                         weeklyBars = weeklyBars,
                                         topApps = topApps,
                                         categoryStats = categoryStats,
@@ -601,10 +680,67 @@ class MainActivity : FragmentActivity() {
                                     )
                                 },
                                 onToggleBiometric = { enabled ->
-                                    if (!enabled || BiometricGate.canAuthenticate(this@MainActivity)) {
-                                        viewModel.setBiometricLock(enabled)
+                                    if (enabled) {
+                                        val avail = BiometricGate.checkAvailability(this@MainActivity)
+                                        lockAvailability = avail
+                                        if (avail == LockAvailability.READY) {
+                                            val gen = ++authGeneration
+                                            authPromptInFlight = true
+                                            lastAuthStartMs = System.currentTimeMillis()
+                                            skipNextRelock = true
+                                            BiometricGate.authenticate(
+                                                activity = this@MainActivity,
+                                                title = "Enable App Lock",
+                                                subtitle = "Confirm identity to turn on vault lock",
+                                                onSuccess = {
+                                                    if (gen == authGeneration) authPromptInFlight = false
+                                                    skipNextRelock = false
+                                                    viewModel.setBiometricLock(true)
+                                                    showSpoolToast("App Lock enabled")
+                                                },
+                                                onError = { code, msg ->
+                                                    if (gen == authGeneration) authPromptInFlight = false
+                                                    skipNextRelock = false
+                                                    if (!isAuthCancelCode(code) && msg.isNotBlank()) {
+                                                        showSpoolToast(msg, SpoolToastTone.WARN)
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            showSpoolToast("Set fingerprint or screen lock first", SpoolToastTone.WARN)
+                                        }
                                     } else {
-                                        showSpoolToast("Set device lock first", SpoolToastTone.WARN)
+                                        val avail = BiometricGate.checkAvailability(this@MainActivity)
+                                        lockAvailability = avail
+                                        if (avail == LockAvailability.READY) {
+                                            val gen = ++authGeneration
+                                            authPromptInFlight = true
+                                            lastAuthStartMs = System.currentTimeMillis()
+                                            skipNextRelock = true
+                                            BiometricGate.authenticate(
+                                                activity = this@MainActivity,
+                                                title = "Disable App Lock",
+                                                subtitle = "Confirm identity to turn off vault lock",
+                                                onSuccess = {
+                                                    if (gen == authGeneration) authPromptInFlight = false
+                                                    skipNextRelock = false
+                                                    viewModel.setBiometricLock(false)
+                                                    viewModel.setLocked(false)
+                                                    showSpoolToast("App Lock disabled", SpoolToastTone.INFO)
+                                                },
+                                                onError = { code, msg ->
+                                                    if (gen == authGeneration) authPromptInFlight = false
+                                                    skipNextRelock = false
+                                                    if (!isAuthCancelCode(code) && msg.isNotBlank()) {
+                                                        showSpoolToast(msg, SpoolToastTone.WARN)
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            viewModel.setBiometricLock(false)
+                                            viewModel.setLocked(false)
+                                            showSpoolToast("App Lock disabled", SpoolToastTone.INFO)
+                                        }
                                     }
                                 },
                                 onToggleKeepAlive = { enabled ->
@@ -638,11 +774,23 @@ class MainActivity : FragmentActivity() {
                                     }
                                 },
                                 onSaveJsonFile = {
+                                    skipNextRelock = true
                                     val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                                    saveJsonLauncher.launch("notispool-backup-$stamp.json")
+                                    runCatching {
+                                        saveJsonLauncher.launch("notispool-backup-$stamp.json")
+                                    }.onFailure {
+                                        skipNextRelock = false
+                                        showSpoolToast("No file picker available", SpoolToastTone.ERROR)
+                                    }
                                 },
                                 onImportFromFile = {
-                                    importFileLauncher.launch(arrayOf("*/*"))
+                                    skipNextRelock = true
+                                    runCatching {
+                                        importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    }.onFailure {
+                                        skipNextRelock = false
+                                        showSpoolToast("No file picker available", SpoolToastTone.ERROR)
+                                    }
                                 },
                                 onImportFromClipboard = {
                                     importFromClipboard()
@@ -706,7 +854,7 @@ class MainActivity : FragmentActivity() {
                                 onReportBug = { openBugReport(listenerConnected) },
                                 onShareApp = ::shareApp,
                                 onCopyDonation = { label, value ->
-                                    copyText(label, value, "Copied $label: $value")
+                                    copyText(label, value, "$label copied")
                                 }
                             )
                         }
@@ -737,14 +885,6 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
-                    AnimatedVisibility(
-                        visible = locked,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(180))
-                    ) {
-                        LockOverlay(onUnlock = ::promptUnlock)
-                    }
-
                     val showingBottomBar = settings.disclosureAccepted &&
                         !locked &&
                         !logsOpen &&
@@ -768,17 +908,39 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleLaunchIntent(intent: Intent?) {
-        when (intent?.getStringExtra(EXTRA_OPEN_TAB)) {
+        val target = intent?.getStringExtra(EXTRA_OPEN_TAB) ?: return
+        viewModel.closeThread()
+        viewModel.closeSettings()
+        viewModel.closeLogs()
+        when (target) {
             "digest" -> viewModel.selectTab(VaultTab.DIGEST)
             "watched" -> viewModel.openWatchedFeed()
             "apps" -> viewModel.selectTab(VaultTab.APPS)
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        skipNextRelock = false
+        lockAvailability = BiometricGate.checkAvailability(this)
+    }
+
     override fun onResume() {
         super.onResume()
+        skipNextRelock = false
+        viewModel.refreshDayBoundary()
         viewModel.refreshInstalledApps()
         refreshListenerState()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val skip = skipNextRelock
+        skipNextRelock = false
+        if (viewModel.settings.value.biometricLockEnabled && !isChangingConfigurations && !skip) {
+            viewModel.setLocked(true)
+            lockError = null
+        }
     }
 
     private fun refreshListenerState() {
@@ -798,12 +960,6 @@ class MainActivity : FragmentActivity() {
 
         if (enabled && !connected) {
             NotiListenerService.requestRebindSafe(this)
-            lifecycleScope.launch {
-                delay(1200L)
-                if (!NotiListenerService.isConnected.value && NotiListenerService.isEnabled(this@MainActivity)) {
-                    NotiListenerService.forceRebind(this@MainActivity)
-                }
-            }
         }
     }
 
@@ -824,12 +980,20 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun sharePlainText(subject: String, text: String, chooserTitle: String) {
+        if (text.toByteArray(Charsets.UTF_8).size > MAX_SHARE_TEXT_BYTES) {
+            showSpoolToast("Too large to share — use Save JSON backup", SpoolToastTone.WARN)
+            return
+        }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        startActivity(Intent.createChooser(intent, chooserTitle))
+        runCatching {
+            startActivity(Intent.createChooser(intent, chooserTitle))
+        }.onFailure {
+            showSpoolToast("Unable to share", SpoolToastTone.ERROR)
+        }
     }
 
     private fun importFromClipboard() {
@@ -858,17 +1022,52 @@ class MainActivity : FragmentActivity() {
         showSpoolToast(msg, if (error != null) SpoolToastTone.ERROR else SpoolToastTone.SUCCESS)
     }
 
-    private fun promptUnlock() {
+    private fun isAuthCancelCode(code: Int): Boolean =
+        code == BiometricPrompt.ERROR_USER_CANCELED ||
+            code == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+            code == BiometricPrompt.ERROR_CANCELED
+
+    private fun promptUnlock(forceRetry: Boolean = false) {
+        val avail = BiometricGate.checkAvailability(this)
+        lockAvailability = avail
+        if (avail != LockAvailability.READY) return
+        val staleInFlight = forceRetry && (System.currentTimeMillis() - lastAuthStartMs > 3_000L)
+        if (authPromptInFlight && !staleInFlight) return
+        val gen = ++authGeneration
+        authPromptInFlight = true
+        lastAuthStartMs = System.currentTimeMillis()
+        lockError = null
         BiometricGate.authenticate(
             activity = this,
-            onSuccess = { locked = false },
-            onError = { /* Keep locked until verified */ }
+            onSuccess = {
+                if (gen == authGeneration) authPromptInFlight = false
+                lockError = null
+                viewModel.setLocked(false)
+            },
+            onError = { code, message ->
+                if (gen == authGeneration) authPromptInFlight = false
+                if (!isAuthCancelCode(code)) {
+                    lockError = message
+                }
+            }
         )
+    }
+
+    private fun openSecuritySettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        }.onFailure {
+            openAppInfo()
+        }
     }
 
     private fun openListenerSettings() {
         SpoolLogger.i("UI", "Opening Notification Listener settings")
-        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        runCatching {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }.onFailure {
+            showSpoolToast("Cannot open notification settings", SpoolToastTone.ERROR)
+        }
     }
 
     private fun isIgnoringBatteryOptimizations(): Boolean {
@@ -881,23 +1080,37 @@ class MainActivity : FragmentActivity() {
         val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
             data = Uri.fromParts("package", packageName, null)
         }
+        skipNextRelock = true
         if (runCatching { startActivity(intent) }.isFailure) {
+            skipNextRelock = false
             openBatterySettings()
         }
     }
 
     private fun openBatterySettings() {
-        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        runCatching {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }.onFailure {
+            openAppInfo()
+        }
     }
 
     private fun openAppInfo() {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.fromParts("package", packageName, null)
         }
-        startActivity(intent)
+        runCatching {
+            startActivity(intent)
+        }.onFailure {
+            showSpoolToast("Cannot open app settings", SpoolToastTone.ERROR)
+        }
     }
 
     private fun openBrowserUrl(url: String) {
+        if (!UpdateChecker.isAllowedExternalUrl(url)) {
+            showSpoolToast("Blocked untrusted link", SpoolToastTone.ERROR)
+            return
+        }
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }.onFailure {
@@ -961,20 +1174,52 @@ class MainActivity : FragmentActivity() {
         openAppInfo()
     }
 
+    private class ImportTooLargeException : RuntimeException()
+
+    private fun readStreamBounded(stream: InputStream, maxBytes: Int): String {
+        val buffer = ByteArray(8 * 1024)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) throw ImportTooLargeException()
+            out.write(buffer, 0, read)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     companion object {
         const val EXTRA_OPEN_TAB = "extra_open_tab"
+        private const val MAX_IMPORT_BYTES = 10 * 1024 * 1024
+        private const val MAX_SHARE_TEXT_BYTES = 200 * 1024
         private var startupPermsPrompted = false
     }
 }
 
 @Composable
-private fun LockOverlay(onUnlock: () -> Unit) {
+private fun LockOverlay(
+    availability: LockAvailability,
+    errorMessage: String?,
+    onUnlock: () -> Unit,
+    onOpenSecuritySettings: () -> Unit,
+    onDisableWithoutLock: () -> Unit
+) {
     val c = SpoolPaletteCurrent
+    val canRetryUnlock = availability != LockAvailability.NO_DEVICE_LOCK
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
-            .clickable(onClick = onUnlock),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 32.dp)
+            .pointerInput(canRetryUnlock, onUnlock) {
+                if (canRetryUnlock) {
+                    detectTapGestures { onUnlock() }
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -983,19 +1228,59 @@ private fun LockOverlay(onUnlock: () -> Unit) {
                 .size(78.dp)
                 .clip(CircleShape)
                 .background(c.pillActive)
-                .border(1.5.dp, c.accent.copy(alpha = 0.45f), CircleShape),
+                .border(1.5.dp, c.accent.copy(alpha = 0.45f), CircleShape)
+                .clickable(
+                    enabled = canRetryUnlock,
+                    role = Role.Button,
+                    onClickLabel = "Unlock Notispool",
+                    onClick = onUnlock
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Fingerprint,
-                contentDescription = "Unlock",
+                imageVector = if (availability == LockAvailability.READY) {
+                    Icons.Rounded.Fingerprint
+                } else {
+                    Icons.Rounded.Lock
+                },
+                contentDescription = null,
                 tint = c.accent,
                 modifier = Modifier.size(38.dp)
             )
         }
         Spacer(Modifier.height(16.dp))
-        Text("Notispool locked", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text("Tap to unlock with fingerprint", color = c.muted, fontSize = 13.sp)
+        Text(
+            text = "Notispool locked",
+            color = c.text,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
+        )
+        Spacer(Modifier.height(6.dp))
+        val subtitle = when (availability) {
+            LockAvailability.READY -> errorMessage ?: "Tap to unlock with fingerprint or screen lock"
+            LockAvailability.NO_DEVICE_LOCK -> "Screen lock was removed on this device. Set a lock in Security settings or turn off App Lock."
+            LockAvailability.UNAVAILABLE -> errorMessage ?: "Biometric authentication is temporarily unavailable. Tap to retry."
+        }
+        Text(
+            text = subtitle,
+            color = if (errorMessage != null) c.coral else c.muted,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
+        )
+        if (availability == LockAvailability.NO_DEVICE_LOCK) {
+            Spacer(Modifier.height(18.dp))
+            Button(
+                onClick = onOpenSecuritySettings,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
+            ) {
+                Text("Open Security Settings", fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onDisableWithoutLock) {
+                Text("Turn off App Lock", color = c.coral, fontWeight = FontWeight.Medium)
+            }
+        }
     }
 }

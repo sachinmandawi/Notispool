@@ -10,6 +10,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 enum class LogLevel(val code: String) {
     INFO("I"),
@@ -36,6 +37,7 @@ object SpoolLogger {
     private const val LOG_FILE_NAME = "spool_logs.txt"
 
     private val lock = Any()
+    private val ioExecutor = Executors.newSingleThreadExecutor()
     private var nextId = 1L
     private var logFile: File? = null
 
@@ -43,18 +45,27 @@ object SpoolLogger {
     val entries: StateFlow<List<LogEntry>> = _entries.asStateFlow()
 
     fun init(context: Context) {
+        val file = File(context.applicationContext.filesDir, LOG_FILE_NAME)
         synchronized(lock) {
             if (logFile != null) return
-            val file = File(context.applicationContext.filesDir, LOG_FILE_NAME)
             logFile = file
+        }
+        ioExecutor.execute {
             if (file.exists()) {
                 val restored = runCatching {
                     file.readLines().takeLast(MAX_ENTRIES).mapNotNull(::parseLine)
                 }.getOrDefault(emptyList())
-                _entries.value = restored.reversed()
+                synchronized(lock) {
+                    if (_entries.value.size < MAX_ENTRIES) {
+                        val merged = (_entries.value + restored.asReversed())
+                            .sortedByDescending { it.timestampMs }
+                            .take(MAX_ENTRIES)
+                        _entries.value = merged
+                    }
+                }
             }
+            i("App", "Started v${BuildConfig.VERSION_NAME} (API ${Build.VERSION.SDK_INT}, ${Build.MANUFACTURER} ${Build.MODEL})")
         }
-        i("App", "Started v${BuildConfig.VERSION_NAME} (API ${Build.VERSION.SDK_INT}, ${Build.MANUFACTURER} ${Build.MODEL})")
     }
 
     fun i(tag: String, message: String) = append(LogLevel.INFO, tag, message)
@@ -71,23 +82,24 @@ object SpoolLogger {
     }
 
     private fun append(level: LogLevel, tag: String, message: String) {
-        val cleanMsg = message.replace('\n', ' ').trim()
-        val entry: LogEntry
+        val cleanMsg = message.replace('\r', ' ').replace('\n', ' ').trim()
         val fileToWrite: File?
         synchronized(lock) {
-            entry = LogEntry(
+            val entry = LogEntry(
                 id = nextId++,
                 timestampMs = System.currentTimeMillis(),
                 level = level,
                 tag = tag,
                 message = cleanMsg
             )
-            val updated = (listOf(entry) + _entries.value).take(MAX_ENTRIES)
-            _entries.value = updated
+            _entries.value = (listOf(entry) + _entries.value).take(MAX_ENTRIES)
             fileToWrite = logFile
-            if (fileToWrite != null) {
+        }
+        if (fileToWrite != null) {
+            ioExecutor.execute {
+                val latest = synchronized(lock) { _entries.value }
                 runCatching {
-                    val serialized = updated.asReversed().joinToString("\n") {
+                    val serialized = latest.asReversed().joinToString("\n") {
                         "${it.timestampMs}|${it.level.name}|${it.tag}|${it.message}"
                     }
                     fileToWrite.writeText(serialized)
@@ -101,13 +113,21 @@ object SpoolLogger {
         if (parts.size < 4) return null
         val ts = parts[0].toLongOrNull() ?: return null
         val lvl = runCatching { LogLevel.valueOf(parts[1]) }.getOrDefault(LogLevel.INFO)
-        return LogEntry(id = nextId++, timestampMs = ts, level = lvl, tag = parts[2], message = parts[3])
+        return synchronized(lock) {
+            LogEntry(id = nextId++, timestampMs = ts, level = lvl, tag = parts[2], message = parts[3])
+        }
     }
 
     fun clear() {
+        val fileToDelete: File?
         synchronized(lock) {
             _entries.value = emptyList()
-            runCatching { logFile?.delete() }
+            fileToDelete = logFile
+        }
+        if (fileToDelete != null) {
+            ioExecutor.execute {
+                runCatching { fileToDelete.delete() }
+            }
         }
         i("Logs", "Cleared")
     }

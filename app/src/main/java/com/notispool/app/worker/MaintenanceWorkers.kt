@@ -16,7 +16,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.notispool.app.NotispoolApp
 import com.notispool.app.R
+import com.notispool.app.service.KeepAliveService
+import com.notispool.app.service.LauncherBadge
 import com.notispool.app.ui.MainActivity
+import com.notispool.app.widget.NotispoolWidgetProvider
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
@@ -25,8 +28,16 @@ class PurgeWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val repo = (applicationContext as NotispoolApp).repository
+        val ctx = applicationContext
+        val repo = (ctx as NotispoolApp).repository
         repo.purgeExpired()
+        val today = repo.getTodayCountSync()
+        val deleted = repo.getDeletedCountSync()
+        val muted = repo.getMutedCountToday()
+        val unread = repo.getUnreadCountSync()
+        KeepAliveService.updateCounts(ctx, today, deleted, unread)
+        LauncherBadge.sync(ctx, unread, repo.settings.value.launcherBadgeEnabled)
+        NotispoolWidgetProvider.updateAll(ctx, today, deleted, muted)
         return Result.success()
     }
 }
@@ -90,7 +101,7 @@ object WorkScheduler {
         )
     }
 
-    fun scheduleDigest(context: Context, hour: Int, minute: Int) {
+    fun scheduleDigest(context: Context, hour: Int, minute: Int, replaceExisting: Boolean = true) {
         val now = Calendar.getInstance()
         val next = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
@@ -105,7 +116,7 @@ object WorkScheduler {
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             DIGEST_WORK,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            if (replaceExisting) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
             request
         )
     }

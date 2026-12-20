@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Lock
@@ -53,7 +55,11 @@ fun OnboardingScreen(
             .padding(horizontal = 24.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Column {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
             Spacer(Modifier.height(28.dp))
             SpoolEmblem(size = 58.dp)
             Spacer(Modifier.height(22.dp))
@@ -81,6 +87,7 @@ fun OnboardingScreen(
             DisclosureLine(Icons.Rounded.Lock, c.amber, "Local Vault", "Alerts stay on device. Internet used only for update checks.")
         }
 
+        Spacer(Modifier.height(14.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Button(
                 onClick = onAgreeAndEnable,

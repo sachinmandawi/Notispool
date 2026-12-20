@@ -31,6 +31,23 @@ class BatchExtractorTest {
     }
 
     @Test
+    fun keepsSelfRepliesInsideOriginalDirectChatThread() {
+        val batch = BatchExtractor.extractFromMessagingItems(
+            conversationTitle = null,
+            baseTitle = "Priya",
+            fallbackPostTimeMs = 1_766_100_000_000L,
+            items = listOf(
+                RawMessagingItem("Priya", "Hi", 1_766_100_001_000L),
+                RawMessagingItem("You", "Coming in 5 min", 1_766_100_002_000L)
+            )
+        )
+
+        assertEquals(2, batch.size)
+        assertEquals("Priya", batch[0].title)
+        assertEquals("Priya", batch[1].title)
+    }
+
+    @Test
     fun disambiguatesIdenticalMessagesWithinSameBucket() {
         val batch = BatchExtractor.extractFromMessagingItems(
             conversationTitle = null,

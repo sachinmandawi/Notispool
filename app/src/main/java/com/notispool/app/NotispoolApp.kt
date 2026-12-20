@@ -25,7 +25,12 @@ class NotispoolApp : Application() {
         createChannels()
         WorkScheduler.schedulePurge(this)
         val settings = prefs.settings.value
-        WorkScheduler.scheduleDigest(this, settings.digestHour, settings.digestMinute)
+        WorkScheduler.scheduleDigest(
+            context = this,
+            hour = settings.digestHour,
+            minute = settings.digestMinute,
+            replaceExisting = false
+        )
     }
 
     private fun createChannels() {

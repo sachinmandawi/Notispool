@@ -21,6 +21,7 @@ data class ExtractedNotificationItem(
 object BatchExtractor {
 
     private const val BUCKET_MS = 10_000L
+    private val SELF_SENDERS = setOf("you", "me")
 
     fun extractFromMessagingItems(
         conversationTitle: String?,
@@ -38,7 +39,12 @@ object BatchExtractor {
             val cleanText = raw.text.trim()
             if (cleanText.isEmpty()) continue
             val cleanSender = raw.sender.trim()
-            val finalTitle = convTitle ?: cleanSender.ifEmpty { fallbackTitle }
+            val isSelf = cleanSender.lowercase() in SELF_SENDERS
+            val finalTitle = when {
+                convTitle != null -> convTitle
+                cleanSender.isNotEmpty() && !(isSelf && fallbackTitle.isNotEmpty()) -> cleanSender
+                else -> fallbackTitle
+            }
             val finalBody = if (convTitle != null && cleanSender.isNotEmpty() && cleanSender != convTitle) {
                 "$cleanSender: $cleanText"
             } else {
