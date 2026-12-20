@@ -512,7 +512,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Favorite,
                                     iconTint = c.coral,
                                     title = "Donate",
-                                    subtitle = "Buy Me a Coffee • Support development",
+                                    subtitle = "Buy Me a Coffee, UPI & Binance",
                                     trailing = { ChevronTrailing() },
                                     onClick = { activePage = SettingsPage.DONATE }
                                 )

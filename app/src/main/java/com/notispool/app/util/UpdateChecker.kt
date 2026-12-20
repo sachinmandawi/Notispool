@@ -40,6 +40,8 @@ object UpdateChecker {
 
     const val BUY_ME_A_COFFEE_DISPLAY = "buymeacoffee.com/smandavi202"
     const val BUY_ME_A_COFFEE_URL = "https://$BUY_ME_A_COFFEE_DISPLAY"
+    const val UPI_ID = "darkcaptain@ybl"
+    const val BINANCE_UID = "1138545342"
 
     suspend fun checkForUpdates(currentVersion: String = BuildConfig.VERSION_NAME): UpdateOutcome =
         withContext(Dispatchers.IO) {
