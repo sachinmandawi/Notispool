@@ -119,6 +119,13 @@ import com.notispool.app.ui.theme.SpoolThemeSpec
 import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.UpdateChecker
 import com.notispool.app.util.UpdateOutcome
+import com.sachinmandawi.updater.UpdateAvailableDialog
+import com.sachinmandawi.updater.UpdateCardInfo
+import com.sachinmandawi.updater.UpdateDialogColors
+import com.sachinmandawi.updater.UpdateDialogState
+import com.sachinmandawi.updater.UpdateDownloadDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -200,8 +207,23 @@ fun SettingsScreen(
     var deleteForeverTargetId by remember { mutableStateOf<Long?>(null) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
-    var availableUpdate by remember { mutableStateOf<UpdateOutcome.Available?>(null) }
+    var updateDialogState by remember { mutableStateOf<UpdateDialogState>(UpdateDialogState.Hidden) }
+    var updateDownloadJob by remember { mutableStateOf<Job?>(null) }
     var showReleasesFallback by remember { mutableStateOf(false) }
+
+    val updateColors = UpdateDialogColors(
+        isDark = c.isDark,
+        background = c.bg,
+        surface = c.surface,
+        surfaceVariant = c.surface2,
+        border = c.line,
+        text = c.text,
+        muted = c.muted,
+        accent = c.accent,
+        onAccent = c.onAccent,
+        success = c.mint,
+        error = c.coral
+    )
     val mainListState = androidx.compose.foundation.lazy.rememberLazyListState()
 
     BackHandler(enabled = !logsOpen && activePage != SettingsPage.MAIN) {
@@ -550,7 +572,14 @@ fun SettingsScreen(
                                             val outcome = UpdateChecker.checkForUpdates(BuildConfig.VERSION_NAME)
                                             checkingUpdate = false
                                             when (outcome) {
-                                                is UpdateOutcome.Available -> availableUpdate = outcome
+                                                is UpdateOutcome.Available -> updateDialogState = UpdateDialogState.Available(
+                                                    UpdateCardInfo(
+                                                        latestVersion = outcome.latestVersion,
+                                                        downloadUrl = outcome.downloadUrl,
+                                                        releaseNotes = outcome.releaseNotes,
+                                                        htmlUrl = outcome.releaseUrl
+                                                    )
+                                                )
                                                 is UpdateOutcome.UpToDate -> {
                                                     onShowToast(
                                                         "Notispool v${outcome.version} is up to date",
@@ -1204,60 +1233,75 @@ fun SettingsScreen(
         )
     }
 
-    availableUpdate?.let { update ->
-        val ctx = LocalContext.current
-        var downloading by remember(update.latestVersion) { mutableStateOf(false) }
-        var progress by remember(update.latestVersion) { mutableStateOf(0f) }
-        AlertDialog(
-            onDismissRequest = { if (!downloading) availableUpdate = null },
-            containerColor = c.surface,
-            title = { Text("Update available", color = c.text) },
-            text = {
-                Column {
-                    Text("${update.latestVersion} is available", color = c.text, fontSize = 14.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Current: v${com.notispool.app.BuildConfig.VERSION_NAME}", color = c.muted, fontSize = 13.sp)
-                    if (downloading) {
-                        Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { progress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = c.accent
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text("${(progress * 100).toInt()}%", color = c.muted, fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (downloading) return@TextButton
-                    val url = update.downloadUrl.ifBlank { "" }
-                    if (url.isBlank()) {
-                        onOpenUrl(update.releaseUrl)
-                        return@TextButton
-                    }
-                    downloading = true
-                    scope.launch {
-                        UpdateChecker.downloadAndInstallApk(
-                            context = ctx,
-                            downloadUrl = url,
-                            onProgress = { p -> progress = p },
-                            onComplete = { downloading = false; availableUpdate = null },
-                            onError = { _ ->
-                                downloading = false
-                                android.widget.Toast.makeText(ctx, "Download failed", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
-                }) { Text(if (downloading) "Downloading..." else "Download", color = c.accent) }
-            },
-            dismissButton = {
-                if (!downloading) {
-                    TextButton(onClick = { availableUpdate = null }) { Text("Later", color = c.muted) }
+    val ctx = LocalContext.current
+    fun startSettingsUpdateDownload(card: UpdateCardInfo) {
+        if (!card.downloadUrl.endsWith(".apk", ignoreCase = true)) {
+            onOpenUrl(card.htmlUrl.ifBlank { card.downloadUrl })
+            updateDialogState = UpdateDialogState.Hidden
+            return
+        }
+        updateDownloadJob?.cancel()
+        updateDialogState = UpdateDialogState.Downloading(card)
+        updateDownloadJob = scope.launch {
+            val res = UpdateChecker.downloadApkWithProgress(
+                context = ctx,
+                downloadUrl = card.downloadUrl
+            ) { done, total ->
+                updateDialogState = UpdateDialogState.Downloading(card, done, total)
+            }
+            res.onSuccess { file ->
+                updateDialogState = UpdateDialogState.Ready(card, file)
+            }.onFailure { err ->
+                if (err !is CancellationException) {
+                    updateDialogState = UpdateDialogState.Failed(
+                        update = card,
+                        message = err.localizedMessage ?: "Download failed"
+                    )
                 }
             }
+        }
+    }
+
+    when (val st = updateDialogState) {
+        is UpdateDialogState.Available -> UpdateAvailableDialog(
+            currentVersion = BuildConfig.VERSION_NAME,
+            update = st.update,
+            appName = "Notispool",
+            colors = updateColors,
+            onDismiss = { updateDialogState = UpdateDialogState.Hidden },
+            onDownload = { startSettingsUpdateDownload(st.update) }
         )
+        is UpdateDialogState.Downloading,
+        is UpdateDialogState.Ready,
+        is UpdateDialogState.Failed -> UpdateDownloadDialog(
+            currentVersion = BuildConfig.VERSION_NAME,
+            state = st,
+            appName = "Notispool",
+            colors = updateColors,
+            onCancel = {
+                updateDownloadJob?.cancel()
+                updateDialogState = UpdateDialogState.Hidden
+            },
+            onInstall = { apk ->
+                UpdateChecker.installDownloadedApk(ctx, apk).onFailure { err ->
+                    val card = (st as? UpdateDialogState.Ready)?.update ?: return@onFailure
+                    updateDialogState = UpdateDialogState.Failed(
+                        update = card,
+                        message = err.localizedMessage ?: "Installer unavailable"
+                    )
+                }
+            },
+            onRetry = {
+                val card = (st as? UpdateDialogState.Failed)?.update ?: return@UpdateDownloadDialog
+                startSettingsUpdateDownload(card)
+            },
+            onOpenBrowser = { url ->
+                updateDialogState = UpdateDialogState.Hidden
+                onOpenUrl(url)
+            },
+            onDismiss = { updateDialogState = UpdateDialogState.Hidden }
+        )
+        UpdateDialogState.Hidden -> Unit
     }
 
     if (showReleasesFallback) {

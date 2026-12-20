@@ -104,6 +104,15 @@ import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
 import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.SpoolLogger
 import com.notispool.app.util.UpdateChecker
+import com.sachinmandawi.updater.UpdateAvailableDialog
+import com.sachinmandawi.updater.UpdateCardInfo
+import com.sachinmandawi.updater.UpdateDialogColors
+import com.sachinmandawi.updater.UpdateDialogState
+import com.sachinmandawi.updater.UpdateDownloadDialog
+import com.sachinmandawi.updater.WhatsNewDialog
+import com.sachinmandawi.updater.extractReleaseBullets
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -212,8 +221,22 @@ class MainActivity : FragmentActivity() {
 
                 val tab by viewModel.tab.collectAsStateWithLifecycle()
 
-                var autoUpdate by remember { mutableStateOf<com.notispool.app.util.UpdateOutcome.Available?>(null) }
-                var showAutoUpdate by remember { mutableStateOf(false) }
+                val updateColors = UpdateDialogColors(
+                    isDark = c.isDark,
+                    background = c.bg,
+                    surface = c.surface,
+                    surfaceVariant = c.surface2,
+                    border = c.line,
+                    text = c.text,
+                    muted = c.muted,
+                    accent = c.accent,
+                    onAccent = c.onAccent,
+                    success = c.mint,
+                    error = c.coral
+                )
+
+                var autoUpdateState by remember { mutableStateOf<UpdateDialogState>(UpdateDialogState.Hidden) }
+                var autoUpdateJob by remember { mutableStateOf<Job?>(null) }
                 LaunchedEffect(Unit) {
                     val p = applicationContext.getSharedPreferences("notispool_prefs", Context.MODE_PRIVATE)
                     val now = System.currentTimeMillis()
@@ -222,92 +245,114 @@ class MainActivity : FragmentActivity() {
                     val res = UpdateChecker.checkForUpdates(BuildConfig.VERSION_NAME)
                     p.edit().putLong("last_update_check_ms", System.currentTimeMillis()).apply()
                     if (res is com.notispool.app.util.UpdateOutcome.Available) {
-                        autoUpdate = res
-                        showAutoUpdate = true
+                        autoUpdateState = UpdateDialogState.Available(
+                            UpdateCardInfo(
+                                latestVersion = res.latestVersion,
+                                downloadUrl = res.downloadUrl,
+                                releaseNotes = res.releaseNotes,
+                                htmlUrl = res.releaseUrl
+                            )
+                        )
                     }
                 }
 
                 // What's new after install (first open on a new version)
-                var whatsNewNotes by remember { mutableStateOf<String?>(null) }
-                var showWhatsNew by remember { mutableStateOf(false) }
+                var whatsNewBullets by remember { mutableStateOf<List<String>?>(null) }
                 LaunchedEffect(Unit) {
                     val p = applicationContext.getSharedPreferences("notispool_prefs", Context.MODE_PRIVATE)
                     val current = BuildConfig.VERSION_NAME
                     val seen = p.getString("last_seen_whats_new_version", null)
                     if (seen == current) return@LaunchedEffect
-                    val notes = UpdateChecker.formatReleaseNotes(UpdateChecker.getReleaseNotes(current).getOrNull().orEmpty())
+                    val rawNotes = UpdateChecker.getReleaseNotes(current).getOrNull().orEmpty()
+                    val bullets = extractReleaseBullets(rawNotes)
                     p.edit().putString("last_seen_whats_new_version", current).apply()
-                    if (notes.isNotBlank()) {
-                        whatsNewNotes = notes
-                        showWhatsNew = true
+                    if (bullets.isNotEmpty()) {
+                        whatsNewBullets = bullets
                     }
                 }
 
-                if (showAutoUpdate && autoUpdate != null) {
-                    val u = autoUpdate!!
-                    var downloading by remember { mutableStateOf(false) }
-                    var progress by remember { mutableStateOf(0f) }
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { if (!downloading) showAutoUpdate = false },
-                        title = { Text("Update available") },
-                        text = {
-                            androidx.compose.foundation.layout.Column {
-                                Text("${u.latestVersion} is available")
-                                Spacer(Modifier.height(4.dp))
-                                Text("Current: v${BuildConfig.VERSION_NAME}", color = androidx.compose.ui.graphics.Color.Unspecified, fontSize = 13.sp)
-                                if (downloading) {
-                                    Spacer(Modifier.height(12.dp))
-                                    androidx.compose.material3.LinearProgressIndicator(
-                                        progress = { progress.coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text("${(progress * 100).toInt()}%", fontSize = 12.sp)
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                if (downloading) return@TextButton
-                                val url = u.downloadUrl.ifBlank { "" }
-                                if (url.isBlank()) {
-                                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.releaseUrl))) } catch (_: Exception) {}
-                                    return@TextButton
-                                }
-                                downloading = true
-                                lifecycleScope.launch {
-                                    UpdateChecker.downloadAndInstallApk(
-                                        context = this@MainActivity,
-                                        downloadUrl = url,
-                                        onProgress = { p -> progress = p },
-                                        onComplete = { downloading = false; showAutoUpdate = false },
-                                        onError = { msg -> downloading = false; android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show() }
-                                    )
-                                }
-                            }) { Text(if (downloading) "Downloading..." else "Download") }
-                        },
-                        dismissButton = {
-                            if (!downloading) {
-                                TextButton(onClick = { showAutoUpdate = false }) { Text("Later") }
+                fun startAutoUpdateDownload(card: UpdateCardInfo) {
+                    if (!card.downloadUrl.endsWith(".apk", ignoreCase = true)) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.htmlUrl.ifBlank { card.downloadUrl })))
+                        } catch (_: Exception) {
+                        }
+                        autoUpdateState = UpdateDialogState.Hidden
+                        return
+                    }
+                    autoUpdateJob?.cancel()
+                    autoUpdateState = UpdateDialogState.Downloading(card)
+                    autoUpdateJob = lifecycleScope.launch {
+                        val res = UpdateChecker.downloadApkWithProgress(
+                            context = this@MainActivity,
+                            downloadUrl = card.downloadUrl
+                        ) { done, total ->
+                            autoUpdateState = UpdateDialogState.Downloading(card, done, total)
+                        }
+                        res.onSuccess { file ->
+                            autoUpdateState = UpdateDialogState.Ready(card, file)
+                        }.onFailure { err ->
+                            if (err !is CancellationException) {
+                                autoUpdateState = UpdateDialogState.Failed(
+                                    update = card,
+                                    message = err.localizedMessage ?: "Download failed"
+                                )
                             }
                         }
-                    )
+                    }
                 }
 
-                if (showWhatsNew && whatsNewNotes != null) {
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { showWhatsNew = false },
-                        title = { Text("🎉 What's new in v${BuildConfig.VERSION_NAME}") },
-                        text = {
-                            androidx.compose.foundation.layout.Column(
-                                modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
-                            ) {
-                                Text(whatsNewNotes!!, fontSize = 13.sp, lineHeight = 18.sp)
+                when (val st = autoUpdateState) {
+                    is UpdateDialogState.Available -> UpdateAvailableDialog(
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        update = st.update,
+                        appName = "Notispool",
+                        colors = updateColors,
+                        onDismiss = { autoUpdateState = UpdateDialogState.Hidden },
+                        onDownload = { startAutoUpdateDownload(st.update) }
+                    )
+                    is UpdateDialogState.Downloading,
+                    is UpdateDialogState.Ready,
+                    is UpdateDialogState.Failed -> UpdateDownloadDialog(
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        state = st,
+                        appName = "Notispool",
+                        colors = updateColors,
+                        onCancel = {
+                            autoUpdateJob?.cancel()
+                            autoUpdateState = UpdateDialogState.Hidden
+                        },
+                        onInstall = { apk ->
+                            UpdateChecker.installDownloadedApk(this@MainActivity, apk).onFailure { err ->
+                                val card = (st as? UpdateDialogState.Ready)?.update ?: return@onFailure
+                                autoUpdateState = UpdateDialogState.Failed(
+                                    update = card,
+                                    message = err.localizedMessage ?: "Installer unavailable"
+                                )
                             }
                         },
-                        confirmButton = {
-                            TextButton(onClick = { showWhatsNew = false }) { Text("Got it") }
-                        }
+                        onRetry = {
+                            val card = (st as? UpdateDialogState.Failed)?.update ?: return@UpdateDownloadDialog
+                            startAutoUpdateDownload(card)
+                        },
+                        onOpenBrowser = { url ->
+                            autoUpdateState = UpdateDialogState.Hidden
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            } catch (_: Exception) {
+                            }
+                        },
+                        onDismiss = { autoUpdateState = UpdateDialogState.Hidden }
+                    )
+                    UpdateDialogState.Hidden -> Unit
+                }
+
+                whatsNewBullets?.let { bullets ->
+                    WhatsNewDialog(
+                        version = BuildConfig.VERSION_NAME,
+                        notes = bullets,
+                        colors = updateColors,
+                        onDismiss = { whatsNewBullets = null }
                     )
                 }
                 val filter by viewModel.filter.collectAsStateWithLifecycle()

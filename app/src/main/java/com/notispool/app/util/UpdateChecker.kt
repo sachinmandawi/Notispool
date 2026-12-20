@@ -3,8 +3,10 @@ package com.notispool.app.util
 import com.notispool.app.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -98,6 +100,101 @@ object UpdateChecker {
                 Result.failure(err)
             }
         }
+
+    suspend fun downloadApkWithProgress(
+        context: android.content.Context,
+        downloadUrl: String,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val outputFile = File(context.cacheDir, "Notispool_latest_update.apk")
+        var realConn: HttpURLConnection? = null
+        try {
+            var currentUrl = downloadUrl
+            var redirectCount = 0
+            while (redirectCount < 5) {
+                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    setRequestProperty("User-Agent", "Notispool-Android/${BuildConfig.VERSION_NAME}")
+                    instanceFollowRedirects = false
+                }
+                val code = conn.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                    code == HttpURLConnection.HTTP_SEE_OTHER || code == 307 || code == 308
+                ) {
+                    val nextUrl = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    if (nextUrl.isNullOrBlank()) {
+                        return@withContext Result.failure(Exception("Invalid redirect URL"))
+                    }
+                    currentUrl = URL(URL(currentUrl), nextUrl).toString()
+                    redirectCount++
+                } else {
+                    realConn = conn
+                    break
+                }
+            }
+            val finalConn = realConn ?: return@withContext Result.failure(Exception("Too many redirects"))
+            if (finalConn.responseCode != HttpURLConnection.HTTP_OK) {
+                return@withContext Result.failure(Exception("Download failed (HTTP ${finalConn.responseCode})"))
+            }
+            val totalBytes = finalConn.contentLengthLong
+            if (outputFile.exists()) outputFile.delete()
+            var lastReportAt = 0L
+            finalConn.inputStream.use { input ->
+                java.io.FileOutputStream(outputFile).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var bytesRead: Int
+                    var totalRead = 0L
+                    while (input.read(buffer).also { bytesRead = it } != -1) {
+                        if (!isActive) throw CancellationException("Download cancelled")
+                        output.write(buffer, 0, bytesRead)
+                        totalRead += bytesRead
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportAt >= 80L) {
+                            lastReportAt = now
+                            val bytesSoFar = totalRead
+                            withContext(Dispatchers.Main) {
+                                onProgress(bytesSoFar, totalBytes)
+                            }
+                        }
+                    }
+                }
+            }
+            val finalTotal = if (totalBytes > 0L) totalBytes else outputFile.length()
+            withContext(Dispatchers.Main) {
+                onProgress(outputFile.length(), finalTotal)
+            }
+            Result.success(outputFile)
+        } catch (ce: CancellationException) {
+            outputFile.delete()
+            throw ce
+        } catch (e: Exception) {
+            outputFile.delete()
+            Result.failure(e)
+        } finally {
+            realConn?.disconnect()
+        }
+    }
+
+    fun installDownloadedApk(context: android.content.Context, apkFile: File): Result<Unit> {
+        return try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
 
     suspend fun downloadAndInstallApk(
         context: android.content.Context,
