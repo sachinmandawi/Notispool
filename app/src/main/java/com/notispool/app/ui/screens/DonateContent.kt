@@ -175,19 +175,20 @@ internal fun DonatePageContent(
                     )
                     .clip(outerShape)
                     .drawWithCache {
+                        val centerOffset = Offset(size.width / 2f, size.height / 2f)
                         val diag = hypot(size.width, size.height)
                         val sweepRadius = diag * 0.65f
                         val sweepBrush = Brush.sweepGradient(
                             colors = borderColors,
-                            center = center
+                            center = centerOffset
                         )
                         onDrawBehind {
                             val deg = ((elapsedSec * 100.0) % 360.0).toFloat()
-                            rotate(degrees = deg, pivot = center) {
+                            rotate(degrees = deg, pivot = centerOffset) {
                                 drawCircle(
                                     brush = sweepBrush,
                                     radius = sweepRadius,
-                                    center = center
+                                    center = centerOffset
                                 )
                             }
                         }
