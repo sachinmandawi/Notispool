@@ -72,6 +72,33 @@ object UpdateChecker {
             }
         }
 
+    suspend fun getReleaseNotes(version: String = BuildConfig.VERSION_NAME): Result<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val tag = version.removePrefix("v").removePrefix("V").trim()
+                val connection = (URL("https://api.github.com/repos/sachinmandawi/Notispool/releases/tags/v$tag").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "Notispool-Android/${BuildConfig.VERSION_NAME}")
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                }
+                try {
+                    if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                        return@withContext Result.failure(Exception("HTTP ${connection.responseCode}"))
+                    }
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    Result.success(JSONObject(body).optString("body", "").trim())
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
+                Result.failure(err)
+            }
+        }
+
     internal fun isAllowedGithubUrl(url: String): Boolean {
         val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase(Locale.US) ?: return false

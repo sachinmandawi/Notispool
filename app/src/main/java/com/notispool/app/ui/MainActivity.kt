@@ -224,6 +224,26 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                // What's new after install (first open on a new version)
+                var whatsNewNotes by remember { mutableStateOf<String?>(null) }
+                var showWhatsNew by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    val p = applicationContext.getSharedPreferences("notispool_prefs", Context.MODE_PRIVATE)
+                    val current = BuildConfig.VERSION_NAME
+                    val seen = p.getString("last_seen_whats_new_version", null)
+                    if (seen == null) {
+                        p.edit().putString("last_seen_whats_new_version", current).apply()
+                        return@LaunchedEffect
+                    }
+                    if (seen == current) return@LaunchedEffect
+                    val notes = UpdateChecker.getReleaseNotes(current).getOrNull().orEmpty()
+                    p.edit().putString("last_seen_whats_new_version", current).apply()
+                    if (notes.isNotBlank()) {
+                        whatsNewNotes = notes
+                        showWhatsNew = true
+                    }
+                }
+
                 if (showAutoUpdate && autoUpdate != null) {
                     val u = autoUpdate!!
                     androidx.compose.material3.AlertDialog(
@@ -239,6 +259,23 @@ class MainActivity : FragmentActivity() {
                         },
                         dismissButton = {
                             TextButton(onClick = { showAutoUpdate = false }) { Text("Later") }
+                        }
+                    )
+                }
+
+                if (showWhatsNew && whatsNewNotes != null) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showWhatsNew = false },
+                        title = { Text("What's new in v${BuildConfig.VERSION_NAME}") },
+                        text = {
+                            androidx.compose.foundation.layout.Column(
+                                modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            ) {
+                                Text(whatsNewNotes!!, fontSize = 13.sp, lineHeight = 18.sp)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showWhatsNew = false }) { Text("Got it") }
                         }
                     )
                 }
