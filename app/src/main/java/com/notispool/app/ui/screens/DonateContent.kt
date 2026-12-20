@@ -33,14 +33,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -55,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +79,9 @@ import kotlin.math.sin
 private val BmcYellow = Color(0xFFFFDD00)
 private val BmcInk = Color(0xFF0D0C22)
 private val BmcGold = Color(0xFFFFB300)
+
+private val SteamXs = floatArrayOf(0.25f, 0.50f, 0.75f)
+private val SteamOffsets = floatArrayOf(0f, 0.34f, 0.68f)
 
 private enum class ParticleKind { HEART, SPARKLE, DOT }
 
@@ -112,25 +119,29 @@ internal fun DonatePageContent(
     val haptics = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Wall-clock lifecycle-aware clock so decorative hero motion plays smoothly
-    // even on devices with OEM/HyperOS animation scale set to 0x, and stops when paused.
-    var elapsedSec by remember { mutableFloatStateOf(0f) }
+    // Vsync-aligned lifecycle-aware clock using raw frame nanos so decorative hero motion
+    // stays silky at 60/90/120Hz even when OEM animation scale is 0x, and stops when paused.
+    var elapsedSec by remember { mutableDoubleStateOf(0.0) }
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var lastNs = System.nanoTime()
+            var lastNs = 0L
             while (true) {
-                delay(16L)
-                val nowNs = System.nanoTime()
-                val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                lastNs = nowNs
-                elapsedSec += dt
+                withFrameNanos { nowNs ->
+                    if (lastNs != 0L) {
+                        val dt = ((nowNs - lastNs) / 1_000_000_000.0).coerceIn(0.0, 0.05)
+                        elapsedSec += dt
+                    }
+                    lastNs = nowNs
+                }
             }
         }
     }
 
     var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
+    var copySeq by remember { mutableIntStateOf(0) }
+    LaunchedEffect(copySeq) {
+        if (copySeq > 0) {
+            copied = true
             delay(1600L)
             copied = false
         }
@@ -141,6 +152,8 @@ internal fun DonatePageContent(
     val borderColors = remember(c.accent, c.violet) {
         listOf(BmcYellow, c.accent, c.violet, BmcGold, BmcYellow)
     }
+    val particlePath = remember { Path() }
+    val steamPath = remember { Path() }
     val outerShape = RoundedCornerShape(24.dp)
     val innerShape = RoundedCornerShape(21.8.dp)
 
@@ -161,19 +174,22 @@ internal fun DonatePageContent(
                         spotColor = BmcYellow.copy(alpha = if (c.isDark) 0.16f else 0.22f)
                     )
                     .clip(outerShape)
-                    .drawBehind {
-                        // Continuous rotating conic sweep gradient border (~3.6s per orbit)
-                        val deg = (elapsedSec * 100f) % 360f
+                    .drawWithCache {
                         val diag = hypot(size.width, size.height)
-                        rotate(degrees = deg, pivot = center) {
-                            drawCircle(
-                                brush = Brush.sweepGradient(
-                                    colors = borderColors,
+                        val sweepRadius = diag * 0.65f
+                        val sweepBrush = Brush.sweepGradient(
+                            colors = borderColors,
+                            center = center
+                        )
+                        onDrawBehind {
+                            val deg = ((elapsedSec * 100.0) % 360.0).toFloat()
+                            rotate(degrees = deg, pivot = center) {
+                                drawCircle(
+                                    brush = sweepBrush,
+                                    radius = sweepRadius,
                                     center = center
-                                ),
-                                radius = diag * 0.65f,
-                                center = center
-                            )
+                                )
+                            }
                         }
                     }
                     .padding(2.2.dp)
@@ -188,24 +204,26 @@ internal fun DonatePageContent(
                     Canvas(
                         modifier = Modifier.matchParentSize()
                     ) {
-                        val pulse = 0.5f + 0.5f * sin(elapsedSec * 2.2f)
+                        val tSec = elapsedSec
+                        val pulse = (0.5 + 0.5 * sin(tSec * 2.2)).toFloat()
                         val glowAlpha = (if (c.isDark) 0.18f else 0.26f) + pulse * 0.11f
                         val glowRadius = size.width * (0.45f + pulse * 0.08f)
+                        val glowCenter = Offset(size.width * 0.5f, 56.dp.toPx())
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     BmcYellow.copy(alpha = glowAlpha),
                                     Color.Transparent
                                 ),
-                                center = Offset(size.width * 0.5f, 56.dp.toPx()),
+                                center = glowCenter,
                                 radius = glowRadius
                             ),
-                            center = Offset(size.width * 0.5f, 56.dp.toPx()),
+                            center = glowCenter,
                             radius = glowRadius
                         )
 
                         HeroParticles.forEach { p ->
-                            val t = (elapsedSec * p.speed + p.phaseOffset) % 1f
+                            val t = ((tSec * p.speed + p.phaseOffset) % 1.0).toFloat()
                             val y = size.height * (1.06f - t * 1.18f)
                             val sway = sin((t * 2f + p.phaseOffset) * PI).toFloat() * p.swayAmpDp.dp.toPx()
                             val x = size.width * p.xFrac + sway
@@ -216,8 +234,8 @@ internal fun DonatePageContent(
                             val r = p.sizeDp.dp.toPx() * scale
 
                             when (p.kind) {
-                                ParticleKind.HEART -> drawMiniHeart(Offset(x, y), r, color)
-                                ParticleKind.SPARKLE -> drawFourPointSparkle(Offset(x, y), r, color)
+                                ParticleKind.HEART -> drawMiniHeart(particlePath, Offset(x, y), r, color)
+                                ParticleKind.SPARKLE -> drawFourPointSparkle(particlePath, Offset(x, y), r, color)
                                 ParticleKind.DOT -> drawCircle(color = color, radius = r * 0.5f, center = Offset(x, y))
                             }
                         }
@@ -233,9 +251,9 @@ internal fun DonatePageContent(
                         Box(
                             modifier = Modifier
                                 .graphicsLayer {
-                                    val bob = sin(elapsedSec * 2.5f)
+                                    val bob = sin(elapsedSec * 2.5).toFloat()
                                     translationY = bob * 3.2.dp.toPx()
-                                    val sc = 1f + sin(elapsedSec * 2.5f + 0.6f) * 0.03f
+                                    val sc = 1f + sin(elapsedSec * 2.5 + 0.6).toFloat() * 0.03f
                                     scaleX = sc
                                     scaleY = sc
                                 }
@@ -257,26 +275,25 @@ internal fun DonatePageContent(
                                     .width(28.dp)
                                     .height(13.dp)
                             ) {
-                                val xs = listOf(0.25f, 0.50f, 0.75f)
-                                val offsets = listOf(0f, 0.34f, 0.68f)
-                                xs.forEachIndexed { idx, xFrac ->
-                                    val t = (elapsedSec * 0.85f + offsets[idx]) % 1f
+                                val tSec = elapsedSec
+                                val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                                for (idx in SteamXs.indices) {
+                                    val t = ((tSec * 0.85 + SteamOffsets[idx]) % 1.0).toFloat()
                                     val alpha = (sin(t * PI).toFloat() * 0.82f).coerceIn(0f, 0.85f)
                                     val rise = t * 5.dp.toPx()
-                                    val drift = sin((t * 2f + offsets[idx]) * PI).toFloat() * 1.4.dp.toPx()
-                                    val x = size.width * xFrac
-                                    val path = Path().apply {
-                                        moveTo(x, size.height * 0.90f - rise * 0.55f)
-                                        cubicTo(
-                                            x + 2.2.dp.toPx() + drift, size.height * 0.60f - rise * 0.5f,
-                                            x - 2.0.dp.toPx() - drift, size.height * 0.32f - rise * 0.4f,
-                                            x + drift * 0.5f, 1.dp.toPx() + (1f - t) * 2.dp.toPx()
-                                        )
-                                    }
+                                    val drift = sin((t * 2f + SteamOffsets[idx]) * PI).toFloat() * 1.4.dp.toPx()
+                                    val x = size.width * SteamXs[idx]
+                                    steamPath.reset()
+                                    steamPath.moveTo(x, size.height * 0.90f - rise * 0.55f)
+                                    steamPath.cubicTo(
+                                        x + 2.2.dp.toPx() + drift, size.height * 0.60f - rise * 0.5f,
+                                        x - 2.0.dp.toPx() - drift, size.height * 0.32f - rise * 0.4f,
+                                        x + drift * 0.5f, 1.dp.toPx() + (1f - t) * 2.dp.toPx()
+                                    )
                                     drawPath(
-                                        path = path,
+                                        path = steamPath,
                                         color = BmcInk.copy(alpha = alpha),
-                                        style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                                        style = stroke
                                     )
                                 }
                             }
@@ -322,8 +339,7 @@ internal fun DonatePageContent(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(BmcYellow)
                                 .drawBehind {
-                                    // Smooth band sweeps across every 2.8s
-                                    val cycle = (elapsedSec / 2.8f) % 1f
+                                    val cycle = ((elapsedSec / 2.8) % 1.0).toFloat()
                                     if (cycle < 0.65f) {
                                         val progress = cycle / 0.65f
                                         val w = size.width * 0.42f
@@ -341,7 +357,7 @@ internal fun DonatePageContent(
                                         )
                                     }
                                 }
-                                .clickable {
+                                .clickable(role = Role.Button, onClickLabel = "Open Buy Me a Coffee") {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onOpenUrl(UpdateChecker.BUY_ME_A_COFFEE_URL)
                                 },
@@ -386,9 +402,9 @@ internal fun DonatePageContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .clickable(role = Role.Button, onClickLabel = "Copy support link") {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            copied = true
+                            copySeq += 1
                             onCopyDonation("Support link", UpdateChecker.BUY_ME_A_COFFEE_URL)
                         }
                         .padding(horizontal = 14.dp, vertical = 13.dp),
@@ -420,7 +436,7 @@ internal fun DonatePageContent(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = if (copied) "Link copied to clipboard" else UpdateChecker.BUY_ME_A_COFFEE_DISPLAY,
-                            color = if (copied) c.mint else c.muted,
+                            color = if (copied) c.accent else c.muted,
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -429,8 +445,8 @@ internal fun DonatePageContent(
                     Spacer(Modifier.width(10.dp))
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                        contentDescription = if (copied) "Copied" else "Copy link",
-                        tint = if (copied) c.mint else c.muted,
+                        contentDescription = null,
+                        tint = if (copied) c.accent else c.muted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -477,39 +493,37 @@ internal fun DonatePageContent(
     }
 }
 
-private fun DrawScope.drawMiniHeart(center: Offset, size: Float, color: Color) {
+private fun DrawScope.drawMiniHeart(path: Path, center: Offset, size: Float, color: Color) {
     val half = size * 0.5f
-    val path = Path().apply {
-        moveTo(center.x, center.y + half * 0.85f)
-        cubicTo(
-            center.x - size * 0.85f, center.y + half * 0.15f,
-            center.x - size * 0.72f, center.y - size * 0.65f,
-            center.x, center.y - half * 0.25f
-        )
-        cubicTo(
-            center.x + size * 0.72f, center.y - size * 0.65f,
-            center.x + size * 0.85f, center.y + half * 0.15f,
-            center.x, center.y + half * 0.85f
-        )
-        close()
-    }
+    path.reset()
+    path.moveTo(center.x, center.y + half * 0.85f)
+    path.cubicTo(
+        center.x - size * 0.85f, center.y + half * 0.15f,
+        center.x - size * 0.72f, center.y - size * 0.65f,
+        center.x, center.y - half * 0.25f
+    )
+    path.cubicTo(
+        center.x + size * 0.72f, center.y - size * 0.65f,
+        center.x + size * 0.85f, center.y + half * 0.15f,
+        center.x, center.y + half * 0.85f
+    )
+    path.close()
     drawPath(path = path, color = color)
 }
 
-private fun DrawScope.drawFourPointSparkle(center: Offset, size: Float, color: Color) {
+private fun DrawScope.drawFourPointSparkle(path: Path, center: Offset, size: Float, color: Color) {
     val r = size * 0.55f
     val inner = r * 0.24f
-    val path = Path().apply {
-        moveTo(center.x, center.y - r)
-        lineTo(center.x + inner, center.y - inner)
-        lineTo(center.x + r, center.y)
-        lineTo(center.x + inner, center.y + inner)
-        lineTo(center.x, center.y + r)
-        lineTo(center.x - inner, center.y + inner)
-        lineTo(center.x - r, center.y)
-        lineTo(center.x - inner, center.y - inner)
-        close()
-    }
+    path.reset()
+    path.moveTo(center.x, center.y - r)
+    path.lineTo(center.x + inner, center.y - inner)
+    path.lineTo(center.x + r, center.y)
+    path.lineTo(center.x + inner, center.y + inner)
+    path.lineTo(center.x, center.y + r)
+    path.lineTo(center.x - inner, center.y + inner)
+    path.lineTo(center.x - r, center.y)
+    path.lineTo(center.x - inner, center.y - inner)
+    path.close()
     drawPath(path = path, color = color)
 }
 
@@ -554,7 +568,7 @@ private fun DonateHelpRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

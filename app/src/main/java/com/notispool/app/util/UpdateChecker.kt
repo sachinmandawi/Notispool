@@ -74,7 +74,8 @@ object UpdateChecker {
         val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
         val host = uri.host?.lowercase(Locale.US) ?: return false
-        return scheme == "https" && host in ALLOWED_HOSTS
+        val validPort = uri.port == -1 || uri.port == 443
+        return scheme == "https" && host in ALLOWED_HOSTS && validPort && uri.userInfo == null
     }
 
     internal fun isAllowedExternalUrl(url: String): Boolean =
@@ -103,7 +104,7 @@ object UpdateChecker {
 
         return if (isNewerVersion(rawTag, currentVersion)) {
             UpdateOutcome.Available(
-                latestVersion = rawTag.ifBlank { "v${normalizeCoreVersion(rawTag)}" },
+                latestVersion = rawTag,
                 downloadUrl = downloadUrl,
                 releaseUrl = releaseUrl,
                 releaseNotes = notes
@@ -162,13 +163,6 @@ object UpdateChecker {
     }
 
     private data class ParsedVersion(val parts: List<Int>, val preRelease: String?)
-
-    private fun normalizeCoreVersion(raw: String): String =
-        raw.trim()
-            .removePrefix("v")
-            .removePrefix("V")
-            .substringBefore('+')
-            .substringBefore('-')
 
     private fun parseSemVer(raw: String): ParsedVersion? {
         val trimmed = raw.trim().removePrefix("v").removePrefix("V").substringBefore('+')

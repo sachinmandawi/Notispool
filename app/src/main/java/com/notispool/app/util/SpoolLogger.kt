@@ -83,7 +83,6 @@ object SpoolLogger {
 
     private fun append(level: LogLevel, tag: String, message: String) {
         val cleanMsg = message.replace('\r', ' ').replace('\n', ' ').trim()
-        val snapshot: List<LogEntry>
         val fileToWrite: File?
         synchronized(lock) {
             val entry = LogEntry(
@@ -93,14 +92,14 @@ object SpoolLogger {
                 tag = tag,
                 message = cleanMsg
             )
-            snapshot = (listOf(entry) + _entries.value).take(MAX_ENTRIES)
-            _entries.value = snapshot
+            _entries.value = (listOf(entry) + _entries.value).take(MAX_ENTRIES)
             fileToWrite = logFile
         }
         if (fileToWrite != null) {
             ioExecutor.execute {
+                val latest = synchronized(lock) { _entries.value }
                 runCatching {
-                    val serialized = snapshot.asReversed().joinToString("\n") {
+                    val serialized = latest.asReversed().joinToString("\n") {
                         "${it.timestampMs}|${it.level.name}|${it.tag}|${it.message}"
                     }
                     fileToWrite.writeText(serialized)

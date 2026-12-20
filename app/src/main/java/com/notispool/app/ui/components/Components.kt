@@ -303,17 +303,14 @@ fun CountCircleBadge(
     }
     Box(
         modifier = modifier
-            .then(
-                if (isSingleDigit) Modifier.size(size)
-                else Modifier.height(size).widthIn(min = size)
-            )
+            .defaultMinSize(minWidth = size, minHeight = size)
             .clip(CircleShape)
             .background(backgroundColor)
             .then(
                 if (borderWidth > 0.dp) Modifier.border(borderWidth, borderColor, CircleShape)
                 else Modifier
             )
-            .padding(horizontal = if (isSingleDigit) 0.dp else 4.dp),
+            .padding(horizontal = if (isSingleDigit) 2.dp else 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

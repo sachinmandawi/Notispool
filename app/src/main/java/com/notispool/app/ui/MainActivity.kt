@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
@@ -35,8 +34,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,16 +63,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.notispool.app.BuildConfig
-import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.security.BiometricGate
 import com.notispool.app.security.LockAvailability
 import com.notispool.app.service.KeepAliveService
@@ -119,6 +119,8 @@ class MainActivity : FragmentActivity() {
     private var lockAvailability by mutableStateOf(LockAvailability.READY)
     private var lockError by mutableStateOf<String?>(null)
     private var authPromptInFlight = false
+    private var authGeneration = 0L
+    private var lastAuthStartMs = 0L
     private var skipNextRelock = false
     private var activeToast by mutableStateOf<SpoolToastData?>(null)
     private var toastSeq = 0L
@@ -402,7 +404,7 @@ class MainActivity : FragmentActivity() {
                         LockOverlay(
                             availability = lockAvailability,
                             errorMessage = lockError,
-                            onUnlock = ::promptUnlock,
+                            onUnlock = { promptUnlock(forceRetry = true) },
                             onOpenSecuritySettings = ::openSecuritySettings,
                             onDisableWithoutLock = {
                                 if (BiometricGate.checkAvailability(this@MainActivity) == LockAvailability.NO_DEVICE_LOCK) {
@@ -682,19 +684,26 @@ class MainActivity : FragmentActivity() {
                                         val avail = BiometricGate.checkAvailability(this@MainActivity)
                                         lockAvailability = avail
                                         if (avail == LockAvailability.READY) {
+                                            val gen = ++authGeneration
                                             authPromptInFlight = true
+                                            lastAuthStartMs = System.currentTimeMillis()
+                                            skipNextRelock = true
                                             BiometricGate.authenticate(
                                                 activity = this@MainActivity,
                                                 title = "Enable App Lock",
                                                 subtitle = "Confirm identity to turn on vault lock",
                                                 onSuccess = {
-                                                    authPromptInFlight = false
+                                                    if (gen == authGeneration) authPromptInFlight = false
+                                                    skipNextRelock = false
                                                     viewModel.setBiometricLock(true)
                                                     showSpoolToast("App Lock enabled")
                                                 },
-                                                onError = { _, msg ->
-                                                    authPromptInFlight = false
-                                                    if (msg.isNotBlank()) showSpoolToast(msg, SpoolToastTone.WARN)
+                                                onError = { code, msg ->
+                                                    if (gen == authGeneration) authPromptInFlight = false
+                                                    skipNextRelock = false
+                                                    if (!isAuthCancelCode(code) && msg.isNotBlank()) {
+                                                        showSpoolToast(msg, SpoolToastTone.WARN)
+                                                    }
                                                 }
                                             )
                                         } else {
@@ -704,20 +713,27 @@ class MainActivity : FragmentActivity() {
                                         val avail = BiometricGate.checkAvailability(this@MainActivity)
                                         lockAvailability = avail
                                         if (avail == LockAvailability.READY) {
+                                            val gen = ++authGeneration
                                             authPromptInFlight = true
+                                            lastAuthStartMs = System.currentTimeMillis()
+                                            skipNextRelock = true
                                             BiometricGate.authenticate(
                                                 activity = this@MainActivity,
                                                 title = "Disable App Lock",
                                                 subtitle = "Confirm identity to turn off vault lock",
                                                 onSuccess = {
-                                                    authPromptInFlight = false
+                                                    if (gen == authGeneration) authPromptInFlight = false
+                                                    skipNextRelock = false
                                                     viewModel.setBiometricLock(false)
                                                     viewModel.setLocked(false)
                                                     showSpoolToast("App Lock disabled", SpoolToastTone.INFO)
                                                 },
-                                                onError = { _, msg ->
-                                                    authPromptInFlight = false
-                                                    if (msg.isNotBlank()) showSpoolToast(msg, SpoolToastTone.WARN)
+                                                onError = { code, msg ->
+                                                    if (gen == authGeneration) authPromptInFlight = false
+                                                    skipNextRelock = false
+                                                    if (!isAuthCancelCode(code) && msg.isNotBlank()) {
+                                                        showSpoolToast(msg, SpoolToastTone.WARN)
+                                                    }
                                                 }
                                             )
                                         } else {
@@ -760,11 +776,21 @@ class MainActivity : FragmentActivity() {
                                 onSaveJsonFile = {
                                     skipNextRelock = true
                                     val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                                    saveJsonLauncher.launch("notispool-backup-$stamp.json")
+                                    runCatching {
+                                        saveJsonLauncher.launch("notispool-backup-$stamp.json")
+                                    }.onFailure {
+                                        skipNextRelock = false
+                                        showSpoolToast("No file picker available", SpoolToastTone.ERROR)
+                                    }
                                 },
                                 onImportFromFile = {
                                     skipNextRelock = true
-                                    importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    runCatching {
+                                        importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    }.onFailure {
+                                        skipNextRelock = false
+                                        showSpoolToast("No file picker available", SpoolToastTone.ERROR)
+                                    }
                                 },
                                 onImportFromClipboard = {
                                     importFromClipboard()
@@ -901,6 +927,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        skipNextRelock = false
         viewModel.refreshDayBoundary()
         viewModel.refreshInstalledApps()
         refreshListenerState()
@@ -908,7 +935,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (viewModel.settings.value.biometricLockEnabled && !isChangingConfigurations && !skipNextRelock) {
+        val skip = skipNextRelock
+        skipNextRelock = false
+        if (viewModel.settings.value.biometricLockEnabled && !isChangingConfigurations && !skip) {
             viewModel.setLocked(true)
             lockError = null
         }
@@ -993,25 +1022,31 @@ class MainActivity : FragmentActivity() {
         showSpoolToast(msg, if (error != null) SpoolToastTone.ERROR else SpoolToastTone.SUCCESS)
     }
 
-    private fun promptUnlock() {
+    private fun isAuthCancelCode(code: Int): Boolean =
+        code == BiometricPrompt.ERROR_USER_CANCELED ||
+            code == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+            code == BiometricPrompt.ERROR_CANCELED
+
+    private fun promptUnlock(forceRetry: Boolean = false) {
         val avail = BiometricGate.checkAvailability(this)
         lockAvailability = avail
-        if (avail != LockAvailability.READY || authPromptInFlight) return
+        if (avail != LockAvailability.READY) return
+        val staleInFlight = forceRetry && (System.currentTimeMillis() - lastAuthStartMs > 3_000L)
+        if (authPromptInFlight && !staleInFlight) return
+        val gen = ++authGeneration
         authPromptInFlight = true
+        lastAuthStartMs = System.currentTimeMillis()
         lockError = null
         BiometricGate.authenticate(
             activity = this,
             onSuccess = {
-                authPromptInFlight = false
+                if (gen == authGeneration) authPromptInFlight = false
                 lockError = null
                 viewModel.setLocked(false)
             },
             onError = { code, message ->
-                authPromptInFlight = false
-                if (code != BiometricPrompt.ERROR_USER_CANCELED &&
-                    code != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
-                    code != BiometricPrompt.ERROR_CANCELED
-                ) {
+                if (gen == authGeneration) authPromptInFlight = false
+                if (!isAuthCancelCode(code)) {
                     lockError = message
                 }
             }
@@ -1180,12 +1215,11 @@ private fun LockOverlay(
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 32.dp)
-            .clickable(
-                enabled = canRetryUnlock,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onUnlock
-            ),
+            .pointerInput(canRetryUnlock, onUnlock) {
+                if (canRetryUnlock) {
+                    detectTapGestures { onUnlock() }
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -1195,7 +1229,12 @@ private fun LockOverlay(
                 .clip(CircleShape)
                 .background(c.pillActive)
                 .border(1.5.dp, c.accent.copy(alpha = 0.45f), CircleShape)
-                .clickable(enabled = canRetryUnlock, onClick = onUnlock),
+                .clickable(
+                    enabled = canRetryUnlock,
+                    role = Role.Button,
+                    onClickLabel = "Unlock Notispool",
+                    onClick = onUnlock
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1204,13 +1243,19 @@ private fun LockOverlay(
                 } else {
                     Icons.Rounded.Lock
                 },
-                contentDescription = "Unlock",
+                contentDescription = null,
                 tint = c.accent,
                 modifier = Modifier.size(38.dp)
             )
         }
         Spacer(Modifier.height(16.dp))
-        Text("Notispool locked", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = "Notispool locked",
+            color = c.text,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
+        )
         Spacer(Modifier.height(6.dp))
         val subtitle = when (availability) {
             LockAvailability.READY -> errorMessage ?: "Tap to unlock with fingerprint or screen lock"

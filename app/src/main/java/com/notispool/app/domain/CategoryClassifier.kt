@@ -11,6 +11,8 @@ object CategoryClassifier {
 
     private val WHITESPACE_REGEX = Regex("\\s+")
     private val WORD_CHAR_REGEX = Regex("[\\p{L}\\p{N}]")
+    private val RS_AMOUNT_REGEX = Regex("(?<![\\p{L}\\p{N}])rs\\s+\\d")
+    private val termRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
 
     private val financeRegexes = listOf(
         "upi", "debited", "credited", "inr", "bank", "account", "txn",
@@ -35,13 +37,18 @@ object CategoryClassifier {
     ).map(::compileBoundaryRegex)
 
     private fun compileBoundaryRegex(token: String): Regex {
-        val pattern = Regex.escape(token.trim())
-        return Regex("(?<![\\p{L}\\p{N}])$pattern(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+        val clean = token.trim()
+        termRegexCache[clean]?.let { return it }
+        if (termRegexCache.size >= 256) termRegexCache.clear()
+        return termRegexCache.getOrPut(clean) {
+            val pattern = Regex.escape(clean)
+            Regex("(?<![\\p{L}\\p{N}])$pattern(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+        }
     }
 
     private fun matchesFinance(lower: String): Boolean {
         if (financeLiterals.any { token ->
-                if (token == "rs ") Regex("(?<![\\p{L}\\p{N}])rs\\s+\\d").containsMatchIn(lower)
+                if (token == "rs ") RS_AMOUNT_REGEX.containsMatchIn(lower)
                 else lower.contains(token)
             }
         ) return true

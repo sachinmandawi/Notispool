@@ -22,11 +22,7 @@ class NotispoolTileService : TileService() {
         repo.setCapturePaused(nextPaused)
         SpoolLogger.i("Tile", if (nextPaused) "Capture PAUSED" else "Capture RESUMED")
         if (NotiListenerService.isEnabled(this) && repo.settings.value.keepAliveEnabled) {
-            if (KeepAliveService.isRunning) {
-                KeepAliveService.updateCounts(this, 0, 0, 0)
-            } else {
-                KeepAliveService.start(this)
-            }
+            KeepAliveService.refresh(this)
         }
         syncTile()
     }

@@ -189,6 +189,28 @@ class KeepAliveService : Service() {
             }
         }
 
+        fun refresh(context: Context) {
+            val appCtx = context.applicationContext
+            val app = appCtx as? NotispoolApp ?: return
+            if (!app.repository.settings.value.keepAliveEnabled || !NotiListenerService.isEnabled(appCtx)) {
+                if (isRunning) stop(appCtx)
+                return
+            }
+            if (!isRunning) {
+                start(appCtx)
+                return
+            }
+            CoroutineScope(Dispatchers.IO).launch {
+                val repo = app.repository
+                updateCounts(
+                    context = appCtx,
+                    todayCount = repo.getTodayCountSync(),
+                    deletedCount = repo.getDeletedCountSync(),
+                    unreadCount = repo.getUnreadCountSync()
+                )
+            }
+        }
+
         fun updateCounts(context: Context, todayCount: Int, deletedCount: Int, unreadCount: Int) {
             val appCtx = context.applicationContext
             val app = appCtx as? NotispoolApp ?: return
