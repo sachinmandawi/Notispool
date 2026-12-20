@@ -20,6 +20,7 @@ import com.notispool.app.service.LauncherBadge
 import com.notispool.app.ui.screens.CategoryStat
 import com.notispool.app.ui.screens.DayBarStat
 import com.notispool.app.ui.screens.ManagedAppItem
+import com.notispool.app.util.SpoolLogger
 import com.notispool.app.widget.NotispoolWidgetProvider
 import com.notispool.app.worker.WorkScheduler
 import kotlinx.coroutines.Dispatchers
@@ -85,11 +86,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
 
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
+    private val _dayTick = MutableStateFlow(repo.startOfTodayMs())
+    private val _locked = MutableStateFlow(repo.settings.value.biometricLockEnabled)
+    val locked: StateFlow<Boolean> = _locked.asStateFlow()
     private var lastTrashStampMs = 0L
 
     init {
         refreshInstalledApps()
         viewModelScope.launch { repo.purgeExpired() }
+    }
+
+    fun setLocked(value: Boolean) {
+        _locked.value = value
+    }
+
+    fun refreshDayBoundary() {
+        val todayStart = repo.startOfTodayMs()
+        if (_dayTick.value != todayStart) {
+            _dayTick.value = todayStart
+        }
     }
 
     private fun nextTrashStamp(): Long {
@@ -108,16 +123,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val totalCount: StateFlow<Int> = repo.observeTotalCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val todayCount: StateFlow<Int> = repo.observeTodayCount()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val todayCount: StateFlow<Int> = _dayTick
+        .flatMapLatest { start -> repo.observeTodayCount(start) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val deletedCount: StateFlow<Int> = repo.observeDeletedCount()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val deletedTodayCount: StateFlow<Int> = _dayTick
+        .flatMapLatest { start -> repo.observeDeletedCountSince(start) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val matchedCount: StateFlow<Int> = repo.observeMatchedCount()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val matchedTodayCount: StateFlow<Int> = _dayTick
+        .flatMapLatest { start -> repo.observeMatchedCountSince(start) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val mutedTodayCount: StateFlow<Int> = repo.observeMutedTodayCount()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val mutedTodayCount: StateFlow<Int> = _dayTick
+        .flatMapLatest { start -> repo.observeMutedTodayCount(start) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val unreadChatCount: StateFlow<Int> = repo.observeUnreadChatCount()
@@ -126,8 +149,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val unreadFeedCount: StateFlow<Int> = repo.observeUnreadFeedCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val unreadMutedTodayCount: StateFlow<Int> = repo.observeUnreadMutedTodayCount()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val unreadMutedTodayCount: StateFlow<Int> = _dayTick
+        .flatMapLatest { start -> repo.observeUnreadMutedTodayCount(start) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val appRulesToday = _dayTick
+        .flatMapLatest { start -> repo.observeAppRules(start) }
 
     /**
      * Merges ALL launchable installed apps on the device with Room rules.
@@ -135,7 +164,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     val allManagedApps: StateFlow<List<ManagedAppItem>> = combine(
         _installedApps,
-        repo.observeAppRules()
+        appRulesToday
     ) { installed, rules ->
         val rulesByPkg = rules.associateBy { it.packageName }
         val merged = linkedMapOf<String, ManagedAppItem>()
@@ -188,7 +217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .map { list -> list.count { it.saveEnabled } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val topApps: StateFlow<List<AppRuleCount>> = repo.observeAppRules()
+    val topApps: StateFlow<List<AppRuleCount>> = appRulesToday
         .map { list -> list.filter { it.todayCount > 0 }.sortedByDescending { it.todayCount }.take(5) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -207,21 +236,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val trashedCount: StateFlow<Int> = repo.observeTrashedCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val weeklyBars: StateFlow<List<DayBarStat>> = repo.observeTimestampsLastWeek()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val weeklyBars: StateFlow<List<DayBarStat>> = _dayTick
+        .flatMapLatest { start ->
+            val weekStart = start - (6L * 24L * 60L * 60L * 1_000L)
+            repo.observeTimestampsSince(weekStart)
+        }
         .map { timestamps -> buildWeeklyBars(timestamps) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), buildWeeklyBars(emptyList()))
 
-    val mutedTodayFeed: StateFlow<List<NotificationEntity>> = repo.observeFeed()
-        .map { list ->
-            val start = repo.startOfTodayMs()
-            list.filter { it.isDigestMuted && it.postedAt >= start }
-        }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val todayItems = _dayTick
+        .flatMapLatest { start -> repo.observeTodayItems(start) }
+
+    val mutedTodayFeed: StateFlow<List<NotificationEntity>> = todayItems
+        .map { list -> list.filter { it.isDigestMuted } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val categoryStatsToday: StateFlow<List<CategoryStat>> = repo.observeFeed()
-        .map { list ->
-            val start = repo.startOfTodayMs()
-            val today = list.filter { it.postedAt >= start }
+    val categoryStatsToday: StateFlow<List<CategoryStat>> = todayItems
+        .map { today ->
             val counts = today.groupingBy { it.category }.eachCount()
             listOf("chat", "finance", "social", "promo", "system")
                 .mapNotNull { key ->
@@ -369,6 +402,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun markAllRead() {
         viewModelScope.launch {
             repo.markAllRead()
+            syncSurfaces()
+        }
+    }
+
+    fun markIdsRead(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            repo.markIdsRead(ids)
             syncSurfaces()
         }
     }
@@ -534,6 +575,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAllHistory() {
         viewModelScope.launch {
             repo.clearAll()
+            SpoolLogger.clear()
             KeepAliveService.clearOwnAlertBadges(getApplication())
             syncSurfaces()
         }

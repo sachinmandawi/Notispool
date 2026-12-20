@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notispool.app.ui.components.AppIconCircle
+import com.notispool.app.ui.components.SpoolConfirmDialog
 import com.notispool.app.ui.components.SpoolDialog
 import com.notispool.app.ui.components.SpoolEmptyState
 import com.notispool.app.ui.components.SpoolSwitch
@@ -63,6 +64,7 @@ fun AppsScreen(
     apps: List<ManagedAppItem>,
     enabledCount: Int,
     totalInstalled: Int,
+    isSearching: Boolean,
     onOpenAppHistory: (packageName: String, appLabel: String) -> Unit,
     onToggleSave: (packageName: String, appLabel: String, enabled: Boolean) -> Unit,
     onToggleMute: (packageName: String, appLabel: String, muted: Boolean) -> Unit,
@@ -73,6 +75,7 @@ fun AppsScreen(
     val haptics = LocalHapticFeedback.current
     var mode by remember { mutableStateOf("ALL") } // ALL | ON
     var activePkg by remember { mutableStateOf<String?>(null) }
+    var showTurnAllOffConfirm by remember { mutableStateOf(false) }
     val selectedApp = remember(apps, activePkg) { apps.firstOrNull { it.packageName == activePkg } }
 
     val visibleApps = remember(apps, mode) {
@@ -129,7 +132,7 @@ fun AppsScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable(onClick = onTurnAllOff)
+                            .clickable { showTurnAllOffConfirm = true }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
@@ -140,8 +143,17 @@ fun AppsScreen(
             item(key = "empty") {
                 SpoolEmptyState(
                     icon = Icons.Rounded.Apps,
-                    title = if (mode == "ON") "No apps turned on" else "Loading apps...",
-                    subtitle = if (mode == "ON") "Turn on apps from All to save their notifications." else null
+                    title = when {
+                        isSearching -> "No matching apps"
+                        mode == "ON" -> "No apps turned on"
+                        totalInstalled == 0 -> "Loading apps..."
+                        else -> "No apps found"
+                    },
+                    subtitle = when {
+                        isSearching -> "Try searching by app name or package."
+                        mode == "ON" -> "Turn on apps from All to save their notifications."
+                        else -> null
+                    }
                 )
             }
         } else {
@@ -177,9 +189,9 @@ fun AppsScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             val (sub, subColor) = when {
+                                !app.saveEnabled -> "Off" to c.muted
                                 app.digestMuted -> "Muted to summary" to c.mint
-                                app.saveEnabled -> "On" to c.accent
-                                else -> "Off" to c.muted
+                                else -> "On" to c.accent
                             }
                             Text(
                                 text = sub,
@@ -229,11 +241,11 @@ fun AppsScreen(
                 onToggleSave(app.packageName, app.appLabel, it)
             }
             HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            AppRuleToggleRow("Mute to summary", app.digestMuted) {
+            AppRuleToggleRow("Mute to summary", app.digestMuted, enabled = app.saveEnabled) {
                 onToggleMute(app.packageName, app.appLabel, it)
             }
             HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-            AppRuleToggleRow("Auto-dismiss from bar", app.dismissFromShade) {
+            AppRuleToggleRow("Auto-dismiss from bar", app.dismissFromShade, enabled = app.saveEnabled) {
                 onToggleDismiss(app.packageName, app.appLabel, it)
             }
             if (app.totalCount > 0) {
@@ -266,20 +278,36 @@ fun AppsScreen(
             }
         }
     }
+
+    if (showTurnAllOffConfirm) {
+        SpoolConfirmDialog(
+            title = "Turn all apps off?",
+            message = "Stop saving new notifications from all $enabledCount enabled apps?",
+            confirmLabel = "Turn off",
+            confirmColor = c.coral,
+            onConfirm = onTurnAllOff,
+            onDismiss = { showTurnAllOffConfirm = false }
+        )
+    }
 }
 
 @Composable
-private fun AppRuleToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun AppRuleToggleRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit
+) {
     val c = SpoolPaletteCurrent
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onChange(!checked) }
+            .clickable(enabled = enabled) { onChange(!checked) }
             .padding(horizontal = 18.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = c.text, fontSize = 14.sp)
-        SpoolSwitch(checked = checked, onCheckedChange = onChange)
+        Text(label, color = if (enabled) c.text else c.dim, fontSize = 14.sp)
+        SpoolSwitch(checked = checked, onCheckedChange = { if (enabled) onChange(it) })
     }
 }

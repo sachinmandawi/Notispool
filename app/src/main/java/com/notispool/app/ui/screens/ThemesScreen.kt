@@ -1,5 +1,6 @@
 package com.notispool.app.ui.screens
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,12 +88,14 @@ fun ThemesGalleryContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val modes = listOf(
-                        Triple(ThemeMode.SYSTEM, "Auto", Icons.Rounded.BrightnessAuto),
-                        Triple(ThemeMode.LIGHT, "Light", Icons.Rounded.LightMode),
-                        Triple(ThemeMode.DARK, "Dark", Icons.Rounded.DarkMode),
-                        Triple(ThemeMode.MATERIAL, "Material", Icons.Rounded.Palette)
-                    )
+                    val modes = buildList {
+                        add(Triple(ThemeMode.SYSTEM, "Auto", Icons.Rounded.BrightnessAuto))
+                        add(Triple(ThemeMode.LIGHT, "Light", Icons.Rounded.LightMode))
+                        add(Triple(ThemeMode.DARK, "Dark", Icons.Rounded.DarkMode))
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            add(Triple(ThemeMode.MATERIAL, "Material", Icons.Rounded.Palette))
+                        }
+                    }
                     modes.forEach { (mode, label, icon) ->
                         ModeCard(
                             label = label,
@@ -129,7 +132,7 @@ fun ThemesGalleryContent(
         items(lightRows, key = { row -> "light_${row.first().id}" }) { row ->
             ThemeCardRow(
                 row = row,
-                selectedId = lightThemeId,
+                selectedId = if (themeMode == ThemeMode.MATERIAL) "" else lightThemeId,
                 onPick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSelectTheme(it)
@@ -148,7 +151,7 @@ fun ThemesGalleryContent(
         items(darkRows, key = { row -> "dark_${row.first().id}" }) { row ->
             ThemeCardRow(
                 row = row,
-                selectedId = darkThemeId,
+                selectedId = if (themeMode == ThemeMode.MATERIAL) "" else darkThemeId,
                 onPick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSelectTheme(it)

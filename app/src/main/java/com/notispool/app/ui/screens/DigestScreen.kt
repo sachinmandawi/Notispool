@@ -107,21 +107,21 @@ fun DigestScreen(
 
     var section by remember { mutableStateOf(DigestSection.BRIEFING) }
     var showTimePicker by remember { mutableStateOf(false) }
-    var selectedBarIdx by remember(weeklyBars) {
+    var selectedBarIdx by remember {
         mutableIntStateOf((weeklyBars.lastIndex).coerceAtLeast(0))
     }
+    val safeSelectedBarIdx = selectedBarIdx.coerceIn(0, (weeklyBars.lastIndex).coerceAtLeast(0))
 
-    LaunchedEffect(section, mutedFeed.size) {
-        if (section == DigestSection.BRIEFING && mutedFeed.any { !it.isRead }) {
+    val hasUnreadMuted = mutedFeed.any { !it.isRead }
+    LaunchedEffect(section, hasUnreadMuted) {
+        if (section == DigestSection.BRIEFING && hasUnreadMuted) {
             onMarkMutedRead()
         }
     }
 
     val timeLabel = formatExactTime(settings.digestHour, settings.digestMinute)
     val countdown = formatTimeCountdown(settings.digestHour, settings.digestMinute)
-    val dayProgress = remember(settings.digestHour, settings.digestMinute) {
-        computeCycleProgress(settings.digestHour, settings.digestMinute)
-    }
+    val dayProgress = computeCycleProgress(settings.digestHour, settings.digestMinute)
     val maxBar = remember(weeklyBars) { (weeklyBars.maxOfOrNull { it.count } ?: 1).coerceAtLeast(1) }
     val maxApp = remember(topApps) { (topApps.maxOfOrNull { it.todayCount } ?: 1).coerceAtLeast(1) }
 
@@ -334,7 +334,7 @@ fun DigestScreen(
 
             DigestSection.TRENDS -> {
                 item(key = "weekly_chart") {
-                    val activeBar = weeklyBars.getOrNull(selectedBarIdx)
+                    val activeBar = weeklyBars.getOrNull(safeSelectedBarIdx)
                     val weekTotal = remember(weeklyBars) { weeklyBars.sumOf { it.count } }
                     val avgPerDay = remember(weekTotal) { (weekTotal / 7f) }
 
@@ -376,13 +376,11 @@ fun DigestScreen(
 
                         Spacer(Modifier.height(16.dp))
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(112.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Bottom
                         ) {
                             weeklyBars.forEachIndexed { idx, bar ->
-                                val isSelected = idx == selectedBarIdx
+                                val isSelected = idx == safeSelectedBarIdx
                                 val ratio = (bar.count.toFloat() / maxBar.toFloat()).coerceIn(0f, 1f)
                                 val barHeight = if (bar.count == 0) 5.dp else (68f * ratio).dp.coerceAtLeast(10.dp)
                                 val barColor = when {

@@ -57,8 +57,10 @@ import com.notispool.app.ui.theme.SpoolPaletteCurrent
 fun FeedScreen(
     items: List<NotificationEntity>,
     activeFilter: VaultFilter,
+    isSearching: Boolean,
+    hasAppFilter: Boolean,
     onMarkRead: (Long) -> Unit,
-    onMarkAllRead: () -> Unit,
+    onMarkAllRead: (List<Long>) -> Unit,
     onCopyText: (String) -> Unit,
     onDeleteItem: (Long) -> Unit
 ) {
@@ -97,7 +99,7 @@ fun FeedScreen(
                             .background(c.pillActive)
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onMarkAllRead()
+                                onMarkAllRead(items.filter { !it.isRead }.map { it.id })
                             }
                             .padding(horizontal = 11.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -111,10 +113,12 @@ fun FeedScreen(
         }
         if (items.isEmpty()) {
             item {
-                val (title, subtitle) = when (activeFilter) {
-                    VaultFilter.WATCHED -> "No keyword matches yet" to "Add words in Settings → Watch keywords."
-                    VaultFilter.DELETED -> "No deleted alerts" to "Deleted messages from enabled apps appear here."
-                    VaultFilter.ALL -> "No notifications here" to "Enable apps from the Apps tab to start saving."
+                val (title, subtitle) = when {
+                    isSearching -> "No matching notifications" to "Try a different search keyword."
+                    activeFilter == VaultFilter.WATCHED -> "No keyword matches yet" to "Add words in Settings → Watch keywords."
+                    activeFilter == VaultFilter.DELETED -> "No deleted alerts" to "Deleted messages from enabled apps appear here."
+                    hasAppFilter -> "No alerts for this app" to "Clear the app filter to view all history."
+                    else -> "No notifications here" to "Enable apps from the Apps tab to start saving."
                 }
                 SpoolEmptyState(
                     icon = Icons.Rounded.NotificationsNone,

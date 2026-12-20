@@ -30,6 +30,7 @@ import com.notispool.app.domain.RawMessagingItem
 import com.notispool.app.ui.MainActivity
 import com.notispool.app.util.SpoolLogger
 import com.notispool.app.widget.NotispoolWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,7 +42,7 @@ import kotlinx.coroutines.launch
 
 class NotiListenerService : NotificationListenerService() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val seenDeleteMarkers = object : LinkedHashSet<String>() {
         override fun add(element: String): Boolean {
             val added = super.add(element)
@@ -119,6 +120,7 @@ class NotiListenerService : NotificationListenerService() {
                     val ignoredWords = repo.getIgnoredWordsSync()
                     val threadRuleCache = HashMap<String, ThreadRuleEntity?>()
                     var anySavedOrFlagged = false
+                    var anySaved = false
 
                     for (entry in extractedItems) {
                         if (entry.text.isBlank()) continue
@@ -184,9 +186,9 @@ class NotiListenerService : NotificationListenerService() {
                             continue
                         }
 
+                        anySaved = true
                         anySavedOrFlagged = true
-                        val snippet = entry.text.take(40)
-                        SpoolLogger.s("DB", "SAVED #$rowId [$category${if (isMatched) " MATCH=$matchedKeyword" else ""}] $appLabel | $threadTitle: $snippet")
+                        SpoolLogger.s("DB", "SAVED #$rowId [$category len=${entry.text.length}${if (isMatched) " MATCH" else ""}] $appLabel")
 
                         val isContactMuted = threadRule?.muted == true
                         if (isMatched && !isContactMuted && repo.settings.value.watchAlertsEnabled) {
@@ -194,13 +196,15 @@ class NotiListenerService : NotificationListenerService() {
                         }
                     }
 
-                    if (rule.dismissFromShade) {
+                    if (rule.dismissFromShade && anySaved) {
                         runCatching { cancelNotification(sbn.key) }
                     }
 
                     if (anySavedOrFlagged) {
                         syncBadgeAndWidget(repo)
                     }
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (t: Throwable) {
                     SpoolLogger.e("DB", "Save failed for $pkg", t)
                 }
@@ -248,6 +252,7 @@ class NotiListenerService : NotificationListenerService() {
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .build()
 
         runCatching {
@@ -277,10 +282,14 @@ class NotiListenerService : NotificationListenerService() {
         if (!msgArray.isNullOrEmpty()) {
             val rawItems = msgArray.mapNotNull { entry ->
                 val bundle = entry as? Bundle ?: return@mapNotNull null
-                val msgText = bundle.getCharSequence("text")?.toString()?.trim().orEmpty()
+                val msgText = runCatching {
+                    bundle.getCharSequence("text")?.toString()?.trim()
+                }.getOrNull().orEmpty()
                 if (msgText.isEmpty()) return@mapNotNull null
 
-                val senderName = bundle.getCharSequence("sender")?.toString()?.trim().orEmpty()
+                val senderName = runCatching {
+                    bundle.getCharSequence("sender")?.toString()?.trim()
+                }.getOrNull().orEmpty()
                     .ifEmpty {
                         val person = when {
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
@@ -294,7 +303,7 @@ class NotiListenerService : NotificationListenerService() {
                         }
                         person?.name?.toString()?.trim().orEmpty()
                     }
-                val msgTime = bundle.getLong("time", 0L)
+                val msgTime = runCatching { bundle.getLong("time", 0L) }.getOrDefault(0L)
                 RawMessagingItem(sender = senderName, text = msgText, timestampMs = msgTime)
             }
             val extracted = BatchExtractor.extractFromMessagingItems(
@@ -322,7 +331,7 @@ class NotiListenerService : NotificationListenerService() {
             extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()
         }.getOrNull()
 
-        val body = listOfNotNull(bigText, plainText, textLines, subText)
+        val body = listOfNotNull(bigText, textLines, plainText, subText)
             .firstOrNull { it.isNotEmpty() }
             .orEmpty()
 

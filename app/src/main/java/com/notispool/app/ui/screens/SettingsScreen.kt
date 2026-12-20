@@ -1,5 +1,6 @@
 package com.notispool.app.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -199,6 +200,7 @@ fun SettingsScreen(
     var showIgnoredWordsDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showEmptyTrashDialog by remember { mutableStateOf(false) }
+    var deleteForeverTargetId by remember { mutableStateOf<Long?>(null) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateOutcome.Available?>(null) }
@@ -337,7 +339,11 @@ fun SettingsScreen(
                                     val dName = SpoolThemeCatalog.find(settings.darkThemeId)?.name ?: "Dark"
                                     "Auto • $lName / $dName"
                                 }
-                                ThemeMode.MATERIAL -> "Material You • Dynamic colors"
+                                ThemeMode.MATERIAL -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    "Material You • Dynamic colors"
+                                } else {
+                                    "Auto (Android 12+ for dynamic)"
+                                }
                                 ThemeMode.LIGHT -> "Light • ${activeMeta.displayName}"
                                 ThemeMode.DARK -> "Dark • ${activeMeta.displayName}"
                             }
@@ -742,7 +748,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.FileUpload,
                                     iconTint = c.accent,
                                     title = "Save JSON backup (.json)",
-                                    subtitle = "Write full backup file to storage",
+                                    subtitle = "Latest 2,000 active alerts to storage",
                                     trailing = { ChevronTrailing() },
                                     onClick = onSaveJsonFile
                                 )
@@ -798,7 +804,11 @@ fun SettingsScreen(
                                     iconTint = c.coral,
                                     titleColor = c.coral,
                                     title = "Clear history",
-                                    subtitle = "Delete all $totalSaved saved alerts from this device",
+                                    subtitle = if (trashedCount > 0) {
+                                        "Permanently delete $totalSaved saved + $trashedCount Trash"
+                                    } else {
+                                        "Delete all $totalSaved saved alerts from this device"
+                                    },
                                     onClick = { showClearDialog = true }
                                 )
                             }
@@ -939,7 +949,7 @@ fun SettingsScreen(
                                                     .size(30.dp)
                                                     .clip(CircleShape)
                                                     .background(c.coral.copy(alpha = 0.12f))
-                                                    .clickable { onDeleteForever(item.id) },
+                                                    .clickable { deleteForeverTargetId = item.id },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
@@ -1229,7 +1239,7 @@ fun SettingsScreen(
             terms = ignoredWords.map { it.word },
             chipBgColor = c.coral.copy(alpha = 0.14f),
             chipFgColor = c.coral,
-            addButtonFgColor = Color.White,
+            addButtonFgColor = SpoolThemeCatalog.pickOn(c.coral),
             suggestions = listOf("good morning", "sale", "promo"),
             onAddTerms = onAddIgnoredWords,
             onRemoveTerm = onRemoveIgnoredWord,
@@ -1240,11 +1250,26 @@ fun SettingsScreen(
     if (showClearDialog) {
         SpoolConfirmDialog(
             title = "Clear history?",
-            message = "Delete all saved notifications from this device?",
+            message = if (trashedCount > 0) {
+                "Permanently delete all $totalSaved saved alerts and $trashedCount Trash Bin items from this device? Logs will also be cleared."
+            } else {
+                "Permanently delete all $totalSaved saved notifications and diagnostic logs from this device?"
+            },
             confirmLabel = "Clear all",
             confirmColor = c.coral,
             onConfirm = onClearHistory,
             onDismiss = { showClearDialog = false }
+        )
+    }
+
+    deleteForeverTargetId?.let { targetId ->
+        SpoolConfirmDialog(
+            title = "Delete permanently?",
+            message = "Remove this item from Trash forever? This cannot be undone.",
+            confirmLabel = "Delete",
+            confirmColor = c.coral,
+            onConfirm = { onDeleteForever(targetId) },
+            onDismiss = { deleteForeverTargetId = null }
         )
     }
 

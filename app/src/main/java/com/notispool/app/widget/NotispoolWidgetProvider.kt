@@ -10,6 +10,7 @@ import android.widget.RemoteViews
 import com.notispool.app.NotispoolApp
 import com.notispool.app.R
 import com.notispool.app.ui.MainActivity
+import com.notispool.app.util.SpoolLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,13 +20,16 @@ class NotispoolWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
+        val appCtx = context.applicationContext
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val repo = (context.applicationContext as NotispoolApp).repository
+                val repo = (appCtx as NotispoolApp).repository
                 val today = repo.getTodayCountSync()
                 val deleted = repo.getDeletedCountSync()
                 val muted = repo.getMutedCountToday()
-                updateIds(context, manager, ids, today, deleted, muted)
+                updateIds(appCtx, manager, ids, today, deleted, muted)
+            } catch (t: Throwable) {
+                SpoolLogger.e("Widget", "Update failed", t)
             } finally {
                 pending.finish()
             }

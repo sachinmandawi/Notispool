@@ -138,8 +138,17 @@ fun ThreadScreen(
         }
     }
 
-    LaunchedEffect(rows.size) {
+    val lastMsgId = (rows.lastOrNull() as? ThreadRow.Msg)?.entity?.id
+    LaunchedEffect(thread.threadKey) {
         if (rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex)
+    }
+    LaunchedEffect(lastMsgId) {
+        if (rows.isNotEmpty() && lastMsgId != null) {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            if (lastVisible >= rows.lastIndex - 3 || listState.layoutInfo.totalItemsCount <= 1) {
+                listState.scrollToItem(rows.lastIndex)
+            }
+        }
     }
 
     val showScrollDown by remember {
