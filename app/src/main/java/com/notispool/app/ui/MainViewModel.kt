@@ -85,9 +85,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
 
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
+    private var lastTrashStampMs = 0L
 
     init {
         refreshInstalledApps()
+        viewModelScope.launch { repo.purgeExpired() }
+    }
+
+    private fun nextTrashStamp(): Long {
+        val now = System.currentTimeMillis()
+        val next = if (now > lastTrashStampMs) now else lastTrashStampMs + 1L
+        lastTrashStampMs = next
+        return next
     }
 
     fun refreshInstalledApps() {
@@ -191,6 +200,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val excludedContacts: StateFlow<List<ThreadRuleEntity>> = repo.observeExcludedContacts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val trashedItems: StateFlow<List<NotificationEntity>> = repo.observeTrashed()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val trashedCount: StateFlow<Int> = repo.observeTrashedCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val weeklyBars: StateFlow<List<DayBarStat>> = repo.observeTimestampsLastWeek()
         .map { timestamps -> buildWeeklyBars(timestamps) }
@@ -380,11 +395,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun acceptDisclosure() = repo.setDisclosureAccepted(true)
 
-    fun deleteThread(threadKey: String) {
+    fun deleteThread(threadKey: String, onTrashed: ((Long) -> Unit)? = null) {
         viewModelScope.launch {
-            repo.deleteThread(threadKey)
+            val stamp = nextTrashStamp()
+            repo.trashThread(threadKey, stamp)
             _openThread.value = null
             syncSurfaces()
+            onTrashed?.invoke(stamp)
         }
     }
 
@@ -407,9 +424,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteNotification(id: Long) {
+    fun deleteNotification(id: Long, onTrashed: ((Long) -> Unit)? = null) {
         viewModelScope.launch {
-            repo.deleteNotification(id)
+            val stamp = nextTrashStamp()
+            repo.trashNotification(id, stamp)
+            syncSurfaces()
+            onTrashed?.invoke(stamp)
+        }
+    }
+
+    fun undoTrash(trashedAtMs: Long) {
+        viewModelScope.launch {
+            repo.restoreTrashedBatch(trashedAtMs)
+            syncSurfaces()
+        }
+    }
+
+    fun restoreFromTrash(id: Long) {
+        viewModelScope.launch {
+            repo.restoreNotification(id)
+            syncSurfaces()
+        }
+    }
+
+    fun deleteForever(id: Long) {
+        viewModelScope.launch {
+            repo.deleteForever(id)
+            syncSurfaces()
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            repo.emptyTrash()
             syncSurfaces()
         }
     }

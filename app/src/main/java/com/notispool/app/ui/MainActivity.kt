@@ -113,6 +113,18 @@ class MainActivity : FragmentActivity() {
         activeToast = SpoolToastData(id = toastSeq, message = message, tone = tone)
     }
 
+    private fun showUndoToast(message: String, onUndo: () -> Unit) {
+        toastSeq += 1L
+        activeToast = SpoolToastData(
+            id = toastSeq,
+            message = message,
+            tone = SpoolToastTone.INFO,
+            actionLabel = "Undo",
+            onAction = onUndo,
+            durationMs = 4_000L
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -176,6 +188,8 @@ class MainActivity : FragmentActivity() {
                 val watchKeywords by viewModel.watchKeywords.collectAsStateWithLifecycle()
                 val ignoredWords by viewModel.ignoredWords.collectAsStateWithLifecycle()
                 val excludedContacts by viewModel.excludedContacts.collectAsStateWithLifecycle()
+                val trashedItems by viewModel.trashedItems.collectAsStateWithLifecycle()
+                val trashedCount by viewModel.trashedCount.collectAsStateWithLifecycle()
                 val openThreadRule by viewModel.openThreadRule.collectAsStateWithLifecycle()
                 val listenerConnected by NotiListenerService.isConnected.collectAsStateWithLifecycle()
                 val logEntries by SpoolLogger.entries.collectAsStateWithLifecycle()
@@ -426,7 +440,12 @@ class MainActivity : FragmentActivity() {
                                             showSpoolToast("${chat.title} excluded from saving", SpoolToastTone.INFO)
                                         },
                                         onDeleteThread = { chat ->
-                                            viewModel.deleteThread(chat.threadKey)
+                                            viewModel.deleteThread(chat.threadKey) { stamp ->
+                                                showUndoToast("Moved to Trash") {
+                                                    viewModel.undoTrash(stamp)
+                                                    showSpoolToast("Chat restored")
+                                                }
+                                            }
                                         }
                                     )
 
@@ -436,7 +455,14 @@ class MainActivity : FragmentActivity() {
                                         onMarkRead = viewModel::markNotificationRead,
                                         onMarkAllRead = viewModel::markAllRead,
                                         onCopyText = { copyText("Notification", it, "Copied") },
-                                        onDeleteItem = viewModel::deleteNotification
+                                        onDeleteItem = { id ->
+                                            viewModel.deleteNotification(id) { stamp ->
+                                                showUndoToast("Moved to Trash") {
+                                                    viewModel.undoTrash(stamp)
+                                                    showSpoolToast("Notification restored")
+                                                }
+                                            }
+                                        }
                                     )
 
                                     VaultTab.APPS -> AppsScreen(
@@ -522,8 +548,22 @@ class MainActivity : FragmentActivity() {
                                             SpoolToastTone.INFO
                                         )
                                     },
-                                    onDeleteMessage = viewModel::deleteNotification,
-                                    onDeleteThread = { viewModel.deleteThread(t.threadKey) }
+                                    onDeleteMessage = { id ->
+                                        viewModel.deleteNotification(id) { stamp ->
+                                            showUndoToast("Moved to Trash") {
+                                                viewModel.undoTrash(stamp)
+                                                showSpoolToast("Message restored")
+                                            }
+                                        }
+                                    },
+                                    onDeleteThread = {
+                                        viewModel.deleteThread(t.threadKey) { stamp ->
+                                            showUndoToast("Moved to Trash") {
+                                                viewModel.undoTrash(stamp)
+                                                showSpoolToast("Chat restored")
+                                            }
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -541,6 +581,8 @@ class MainActivity : FragmentActivity() {
                                 batteryExempt = batteryExempt,
                                 logsOpen = logsOpen,
                                 totalSaved = totalCount,
+                                trashedItems = trashedItems,
+                                trashedCount = trashedCount,
                                 excludedContacts = excludedContacts,
                                 watchKeywords = watchKeywords,
                                 ignoredWords = ignoredWords,
@@ -625,6 +667,18 @@ class MainActivity : FragmentActivity() {
                                 onClearHistory = {
                                     viewModel.clearAllHistory()
                                     showSpoolToast("All history cleared", SpoolToastTone.INFO)
+                                },
+                                onRestoreFromTrash = { id ->
+                                    viewModel.restoreFromTrash(id)
+                                    showSpoolToast("Restored from Trash")
+                                },
+                                onDeleteForever = { id ->
+                                    viewModel.deleteForever(id)
+                                    showSpoolToast("Deleted permanently", SpoolToastTone.INFO)
+                                },
+                                onEmptyTrash = {
+                                    viewModel.emptyTrash()
+                                    showSpoolToast("Trash emptied", SpoolToastTone.INFO)
                                 },
                                 onOpenListenerSettings = ::openListenerSettings,
                                 onRebindListener = {

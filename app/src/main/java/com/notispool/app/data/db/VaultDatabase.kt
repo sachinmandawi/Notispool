@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ThreadRuleEntity::class,
         IgnoredWordEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class VaultDatabase : RoomDatabase() {
@@ -79,6 +79,13 @@ abstract class VaultDatabase : RoomDatabase() {
             }
         }
 
+        // Soft-delete trash bin timestamp (7-day undo window), separate from sender-deleted isDeleted.
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN trashedAt INTEGER DEFAULT NULL")
+            }
+        }
+
         @Volatile
         private var instance: VaultDatabase? = null
 
@@ -89,7 +96,14 @@ abstract class VaultDatabase : RoomDatabase() {
                     VaultDatabase::class.java,
                     "notispool_vault.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     .build()
                     .also { instance = it }
             }

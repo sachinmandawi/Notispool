@@ -28,5 +28,6 @@ data class NotificationEntity(
     val isRead: Boolean = false,
     val isDigestMuted: Boolean = false,
     val isMatched: Boolean = false,
-    val category: String = "system"
+    val category: String = "system",
+    val trashedAt: Long? = null
 )
