@@ -1211,10 +1211,12 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { if (!downloading) availableUpdate = null },
             containerColor = c.surface,
-            title = { Text("Update available • ${update.latestVersion}", color = c.text) },
+            title = { Text("Update available", color = c.text) },
             text = {
                 Column {
-                    Text("A newer version of Notispool is available.", color = c.muted, fontSize = 14.sp)
+                    Text("${update.latestVersion} is available", color = c.text, fontSize = 14.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Current: v${com.notispool.app.BuildConfig.VERSION_NAME}", color = c.muted, fontSize = 13.sp)
                     if (downloading) {
                         Spacer(Modifier.height(12.dp))
                         LinearProgressIndicator(

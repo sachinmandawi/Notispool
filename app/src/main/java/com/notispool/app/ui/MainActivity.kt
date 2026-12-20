@@ -252,15 +252,17 @@ class MainActivity : FragmentActivity() {
                         title = { Text("Update available") },
                         text = {
                             androidx.compose.foundation.layout.Column {
-                                Text("Notispool ${u.latestVersion} is available (current v${BuildConfig.VERSION_NAME}).")
+                                Text("${u.latestVersion} is available")
+                                Spacer(Modifier.height(4.dp))
+                                Text("Current: v${BuildConfig.VERSION_NAME}", color = androidx.compose.ui.graphics.Color.Unspecified, fontSize = 13.sp)
                                 if (downloading) {
-                                    Spacer(Modifier.height(10.dp))
+                                    Spacer(Modifier.height(12.dp))
                                     androidx.compose.material3.LinearProgressIndicator(
                                         progress = { progress.coerceIn(0f, 1f) },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Spacer(Modifier.height(6.dp))
-                                    Text("${(progress * 100).toInt()}%")
+                                    Text("${(progress * 100).toInt()}%", fontSize = 12.sp)
                                 }
                             }
                         },
