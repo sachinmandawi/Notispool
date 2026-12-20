@@ -35,6 +35,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1171,6 +1172,7 @@ private fun LockOverlay(
     onDisableWithoutLock: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
+    val canRetryUnlock = availability != LockAvailability.NO_DEVICE_LOCK
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1178,7 +1180,12 @@ private fun LockOverlay(
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 32.dp)
-            .clickable(enabled = availability != LockAvailability.NO_DEVICE_LOCK, onClick = onUnlock),
+            .clickable(
+                enabled = canRetryUnlock,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onUnlock
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -1187,7 +1194,8 @@ private fun LockOverlay(
                 .size(78.dp)
                 .clip(CircleShape)
                 .background(c.pillActive)
-                .border(1.5.dp, c.accent.copy(alpha = 0.45f), CircleShape),
+                .border(1.5.dp, c.accent.copy(alpha = 0.45f), CircleShape)
+                .clickable(enabled = canRetryUnlock, onClick = onUnlock),
             contentAlignment = Alignment.Center
         ) {
             Icon(
