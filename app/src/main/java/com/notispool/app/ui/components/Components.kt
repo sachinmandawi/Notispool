@@ -101,6 +101,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -280,33 +281,51 @@ fun rememberAppIcon(packageName: String?): ImageBitmap? {
 }
 
 /**
- * Large, crisp circular notification count badge (always a true readable circle).
+ * Compact, geometrically circular notification count badge (sleek pill for 2+ digits).
  */
 @Composable
 fun CountCircleBadge(
     count: Int,
     backgroundColor: Color,
     contentColor: Color = Color.White,
-    size: Dp = 24.dp,
+    size: Dp = 18.dp,
+    borderWidth: Dp = 0.dp,
+    borderColor: Color = Color.Transparent,
     modifier: Modifier = Modifier
 ) {
     if (count <= 0) return
     val text = if (count > 99) "99+" else count.toString()
+    val isSingleDigit = text.length == 1
+    val textSize = when {
+        size <= 16.dp -> 9.sp
+        size <= 18.dp -> 9.5.sp
+        else -> 10.sp
+    }
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = size, minHeight = size)
+            .then(
+                if (isSingleDigit) Modifier.size(size)
+                else Modifier.height(size).widthIn(min = size)
+            )
             .clip(CircleShape)
             .background(backgroundColor)
-            .padding(horizontal = if (text.length > 1) 6.dp else 0.dp),
+            .then(
+                if (borderWidth > 0.dp) Modifier.border(borderWidth, borderColor, CircleShape)
+                else Modifier
+            )
+            .padding(horizontal = if (isSingleDigit) 0.dp else 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = contentColor,
-            fontSize = if (size >= 24.dp) 11.5.sp else 10.sp,
+            fontSize = textSize,
+            lineHeight = textSize,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -448,11 +467,12 @@ fun AppIconCircle(
                 count = badgeCount,
                 backgroundColor = c.accent,
                 contentColor = c.onAccent,
-                size = 20.dp,
+                size = 16.dp,
+                borderWidth = 1.dp,
+                borderColor = c.bg,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 4.dp, y = (-3).dp)
-                    .border(1.5.dp, c.bg, CircleShape)
+                    .offset(x = 3.dp, y = (-2).dp)
             )
         }
     }
@@ -880,11 +900,12 @@ private fun BottomNavCell(
                     count = badge,
                     backgroundColor = badgeColor,
                     contentColor = badgeTextColor,
-                    size = 19.dp,
+                    size = 16.dp,
+                    borderWidth = 1.dp,
+                    borderColor = c.dockBg,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = (-6).dp, y = (-3).dp)
-                        .border(1.5.dp, c.dockBg, CircleShape)
+                        .offset(x = (-8).dp, y = (-2).dp)
                 )
             }
         }

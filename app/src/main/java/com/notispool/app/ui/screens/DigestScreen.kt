@@ -65,6 +65,7 @@ import com.notispool.app.ui.components.formatCompactTime
 import com.notispool.app.ui.components.formatExactTime
 import com.notispool.app.ui.components.formatTimeCountdown
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeCatalog
 import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
 import java.util.Calendar
 
@@ -487,8 +488,8 @@ fun DigestScreen(
                             CountCircleBadge(
                                 count = app.todayCount,
                                 backgroundColor = if (app.digestMuted) c.mint else c.accent,
-                                contentColor = c.onAccent,
-                                size = 24.dp
+                                contentColor = if (app.digestMuted) SpoolThemeCatalog.pickOn(c.mint) else c.onAccent,
+                                size = 18.dp
                             )
                         }
                     }

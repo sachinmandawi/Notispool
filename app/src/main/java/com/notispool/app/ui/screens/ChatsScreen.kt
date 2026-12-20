@@ -419,7 +419,7 @@ private fun ChatListRow(
                                     chat.isMuted -> c.muted
                                     else -> c.onAccent
                                 },
-                                size = 22.dp
+                                size = 18.dp
                             )
                         }
                     }
