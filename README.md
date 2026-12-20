@@ -6,13 +6,20 @@ Clean Material 3 notification history vault with Dark, Light, AMOLED, and dynami
 
 ## Showcase
 
-| 1. Chats Vault | 2. Read Without Blue Ticks | 3. Searchable Feed | 4. Contact Controls |
-| :---: | :---: | :---: | :---: |
-| <img src="showcase/1Notispool.png" width="200" alt="Notispool Local Notification Vault — Chats" /> | <img src="showcase/2Notispool.png" width="200" alt="Read Secretly — No Blue Ticks" /> | <img src="showcase/3Notispool.png" width="200" alt="Full Searchable History — Feed" /> | <img src="showcase/4Notispool.png" width="200" alt="Smart Contact Controls — Pin, Mute, Exclude" /> |
-
-| 5. Per-App Saving | 6. Daily Summary | 7. Activity Insights | 8. Settings & Lock |
-| :---: | :---: | :---: | :---: |
-| <img src="showcase/5Notispool.png" width="200" alt="Control Every Single App — Opt-In Saving" /> | <img src="showcase/6Notispool.png" width="200" alt="Daily Summary Brief" /> | <img src="showcase/7Notispool.png" width="200" alt="7-Day Activity Insights" /> | <img src="showcase/8Notispool.png" width="200" alt="Customize & Protect — Biometric Lock & Themes" /> |
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><img src="showcase/1Notispool.png" width="200" alt="1. Notispool — Local Notification Vault" /></td>
+    <td align="center" width="25%"><img src="showcase/2Notispool.png" width="200" alt="2. Read Secretly — No Blue Ticks" /></td>
+    <td align="center" width="25%"><img src="showcase/3Notispool.png" width="200" alt="3. Full Searchable History — Feed" /></td>
+    <td align="center" width="25%"><img src="showcase/4Notispool.png" width="200" alt="4. Smart Contact Controls — Pin, Mute, Exclude" /></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="showcase/5Notispool.png" width="200" alt="5. Control Every Single App — Opt-In Saving" /></td>
+    <td align="center" width="25%"><img src="showcase/6Notispool.png" width="200" alt="6. Daily Summary Brief" /></td>
+    <td align="center" width="25%"><img src="showcase/7Notispool.png" width="200" alt="7. 7-Day Activity Insights" /></td>
+    <td align="center" width="25%"><img src="showcase/8Notispool.png" width="200" alt="8. Customize & Protect — Biometric Lock & Themes" /></td>
+  </tr>
+</table>
 
 ## Highlights
 - **Chats** — Grouped conversations with `DELETED` indicators, offline read tracking without blue ticks, full `MessagingStyle` batch capture, and per-contact Pin / Mute / Exclude
