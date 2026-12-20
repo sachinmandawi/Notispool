@@ -83,4 +83,13 @@ class UpdateCheckerTest {
         assertTrue(url.contains("2.8.0"))
         assertTrue(url.contains("23124RN87I"))
     }
+
+    @Test
+    fun allowsOnlyExactBuyMeACoffeeSupportUrlOutsideGithub() {
+        assertFalse(UpdateChecker.isAllowedGithubUrl(UpdateChecker.BUY_ME_A_COFFEE_URL))
+        assertTrue(UpdateChecker.isAllowedExternalUrl(UpdateChecker.BUY_ME_A_COFFEE_URL))
+        assertTrue(UpdateChecker.isAllowedExternalUrl(UpdateChecker.GITHUB_REPO_URL))
+        assertFalse(UpdateChecker.isAllowedExternalUrl("https://buymeacoffee.com/someoneelse"))
+        assertFalse(UpdateChecker.isAllowedExternalUrl("http://buymeacoffee.com/smandavi202"))
+    }
 }

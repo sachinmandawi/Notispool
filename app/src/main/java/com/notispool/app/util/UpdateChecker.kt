@@ -38,8 +38,8 @@ object UpdateChecker {
         "release-assets.githubusercontent.com"
     )
 
-    const val UPI_ID = "darkcaptain@ybl"
-    const val BINANCE_UID = "1138545342"
+    const val BUY_ME_A_COFFEE_DISPLAY = "buymeacoffee.com/smandavi202"
+    const val BUY_ME_A_COFFEE_URL = "https://$BUY_ME_A_COFFEE_DISPLAY"
 
     suspend fun checkForUpdates(currentVersion: String = BuildConfig.VERSION_NAME): UpdateOutcome =
         withContext(Dispatchers.IO) {
@@ -76,6 +76,9 @@ object UpdateChecker {
         val host = uri.host?.lowercase(Locale.US) ?: return false
         return scheme == "https" && host in ALLOWED_HOSTS
     }
+
+    internal fun isAllowedExternalUrl(url: String): Boolean =
+        isAllowedGithubUrl(url) || url.trim() == BUY_ME_A_COFFEE_URL
 
     internal fun parseReleaseResponse(jsonText: String, currentVersion: String): UpdateOutcome {
         val json = JSONObject(jsonText)

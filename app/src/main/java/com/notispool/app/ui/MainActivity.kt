@@ -828,7 +828,7 @@ class MainActivity : FragmentActivity() {
                                 onReportBug = { openBugReport(listenerConnected) },
                                 onShareApp = ::shareApp,
                                 onCopyDonation = { label, value ->
-                                    copyText(label, value, "Copied $label: $value")
+                                    copyText(label, value, "$label copied")
                                 }
                             )
                         }
@@ -1072,7 +1072,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun openBrowserUrl(url: String) {
-        if (!UpdateChecker.isAllowedGithubUrl(url)) {
+        if (!UpdateChecker.isAllowedExternalUrl(url)) {
             showSpoolToast("Blocked untrusted link", SpoolToastTone.ERROR)
             return
         }
