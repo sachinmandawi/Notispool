@@ -1461,7 +1461,6 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-@Composable
 private fun SpoolTraceFingerprintBadge(
     tint: Color,
     bgTint: Color,
