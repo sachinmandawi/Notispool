@@ -562,6 +562,7 @@ fun SpoolHeader(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start,
             modifier = Modifier.weight(1f)
         ) {
             Box {
@@ -571,7 +572,8 @@ fun SpoolHeader(
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.45).sp,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
                 when (seasonalEvent) {
                     SeasonalEvent.CHRISTMAS -> SantaHatOverlay(

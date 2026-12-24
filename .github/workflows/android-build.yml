@@ -2,7 +2,7 @@ name: Notispool Android Build & Test
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "fix/**", "feat/**" ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -61,6 +61,14 @@ jobs:
       - name: Remove decoded keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/notispool-release.jks"
+
+      - name: Upload Unit Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4

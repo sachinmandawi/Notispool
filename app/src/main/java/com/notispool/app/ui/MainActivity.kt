@@ -21,7 +21,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -30,11 +29,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,10 +104,12 @@ import com.notispool.app.ui.screens.SettingsScreen
 import com.notispool.app.ui.screens.ThreadScreen
 import com.notispool.app.ui.theme.NotispoolTheme
 import com.notispool.app.ui.theme.SpoolPaletteCurrent
+import com.notispool.app.ui.theme.SpoolThemeCatalog
 import com.notispool.app.ui.theme.SpoolThemeMetaCurrent
 import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.SpoolLogger
 import com.notispool.app.util.UpdateChecker
+import com.notispool.app.util.UpdateNotifier
 import com.sachinmandawi.updater.UpdateAvailableDialog
 import com.sachinmandawi.updater.UpdateCardInfo
 import com.sachinmandawi.updater.UpdateDialogColors
@@ -117,9 +120,11 @@ import com.sachinmandawi.updater.extractReleaseBullets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -167,6 +172,11 @@ class MainActivity : FragmentActivity() {
 
         if (savedInstanceState == null) {
             handleLaunchIntent(intent)
+        }
+        if (viewModel.settings.value.updateNotificationsEnabled) {
+            UpdateNotifier.schedule(this)
+        } else {
+            UpdateNotifier.cancel(this)
         }
         permEnabled = NotiListenerService.isEnabled(this)
         notifPermGranted = LauncherBadge.hasNotificationPermission(this)
@@ -237,19 +247,23 @@ class MainActivity : FragmentActivity() {
                     accent = c.accent,
                     onAccent = c.onAccent,
                     success = c.mint,
+                    onSuccess = SpoolThemeCatalog.pickOn(c.mint),
                     error = c.coral
                 )
 
                 var autoUpdateState by remember { mutableStateOf<UpdateDialogState>(UpdateDialogState.Hidden) }
                 var autoUpdateJob by remember { mutableStateOf<Job?>(null) }
                 LaunchedEffect(Unit) {
-                    val p = applicationContext.getSharedPreferences("notispool_prefs", Context.MODE_PRIVATE)
                     val now = System.currentTimeMillis()
-                    val last = p.getLong("last_update_check_ms", 0L)
-                    if (now - last < 24L * 60L * 60L * 1000L) return@LaunchedEffect
+                    val last = viewModel.getLastUpdateCheckMs()
+                    if (!UpdateNotifier.shouldCheckForUpdate(now, last, settings.updateNotificationsEnabled)) {
+                        return@LaunchedEffect
+                    }
                     val res = UpdateChecker.checkForUpdates(BuildConfig.VERSION_NAME)
-                    p.edit().putLong("last_update_check_ms", System.currentTimeMillis()).apply()
-                    if (res is com.notispool.app.util.UpdateOutcome.Available) {
+                    viewModel.setLastUpdateCheckMs(System.currentTimeMillis())
+                    if (res is com.notispool.app.util.UpdateOutcome.Available &&
+                        viewModel.settings.value.updateNotificationsEnabled
+                    ) {
                         autoUpdateState = UpdateDialogState.Available(
                             UpdateCardInfo(
                                 latestVersion = res.latestVersion,
@@ -535,8 +549,8 @@ class MainActivity : FragmentActivity() {
                         settingsOpen -> viewModel.closeSettings()
                         openThread != null -> viewModel.closeThread()
                         searchOpen -> viewModel.toggleSearch()
-                        appFilter != null -> viewModel.clearAppFilter()
-                        filter != VaultFilter.ALL -> viewModel.selectFilter(VaultFilter.ALL)
+                        (tab == VaultTab.THREADS || tab == VaultTab.FEED) && appFilter != null -> viewModel.clearAppFilter()
+                        (tab == VaultTab.THREADS || tab == VaultTab.FEED) && filter != VaultFilter.ALL -> viewModel.selectFilter(VaultFilter.ALL)
                         tab != VaultTab.THREADS -> viewModel.selectTab(VaultTab.THREADS)
                     }
                 }
@@ -620,13 +634,36 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
 
-                            AnimatedContent(
-                                targetState = tab,
-                                transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(130)) },
-                                label = "tabSwitch",
+                            val tabs = remember { VaultTab.entries }
+                            val pagerState = rememberPagerState(
+                                initialPage = tabs.indexOf(tab).coerceAtLeast(0),
+                                pageCount = { tabs.size }
+                            )
+
+                            LaunchedEffect(tab) {
+                                val targetPage = tabs.indexOf(tab)
+                                if (targetPage >= 0 && pagerState.currentPage != targetPage) {
+                                    pagerState.animateScrollToPage(targetPage)
+                                }
+                            }
+
+                            LaunchedEffect(pagerState) {
+                                snapshotFlow { pagerState.settledPage }
+                                    .distinctUntilChanged()
+                                    .collect { page ->
+                                        val swipedTab = tabs.getOrNull(page) ?: return@collect
+                                        if (viewModel.tab.value != swipedTab) {
+                                            viewModel.selectTab(swipedTab)
+                                        }
+                                    }
+                            }
+
+                            HorizontalPager(
+                                state = pagerState,
+                                beyondViewportPageCount = 0,
                                 modifier = Modifier.weight(1f)
-                            ) { currentTab ->
-                                when (currentTab) {
+                            ) { pageIndex ->
+                                when (tabs[pageIndex]) {
                                     VaultTab.THREADS -> ChatsScreen(
                                         chats = chats,
                                         enabledAppsCount = enabledAppsCount,
@@ -736,7 +773,11 @@ class MainActivity : FragmentActivity() {
                                         },
                                         onOpenAppsTab = { viewModel.selectTab(VaultTab.APPS) },
                                         onCopyText = { copyText("Notification", it, "Copied") },
-                                        onMarkMutedRead = viewModel::markMutedTodayRead
+                                        onMarkMutedRead = {
+                                            if (viewModel.tab.value == VaultTab.DIGEST) {
+                                                viewModel.markMutedTodayRead()
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -920,6 +961,19 @@ class MainActivity : FragmentActivity() {
                                     viewModel.setWatchAlertsEnabled(enabled)
                                     if (enabled) requestPostNotifIfNeeded(true)
                                 },
+                                onToggleUpdateNotifications = { enabled ->
+                                    viewModel.setUpdateNotificationsEnabled(enabled)
+                                    if (enabled) {
+                                        UpdateNotifier.schedule(this@MainActivity)
+                                        if (!notifPermGranted) {
+                                            requestPostNotifIfNeeded(true)
+                                        }
+                                        showSpoolToast("Auto-update checks enabled (every 12h)")
+                                    } else {
+                                        UpdateNotifier.cancel(this@MainActivity)
+                                        showSpoolToast("Update notifications turned off", SpoolToastTone.INFO)
+                                    }
+                                },
                                 onSetRetentionDays = viewModel::setRetentionDays,
                                 onSetDigestTime = { h, m ->
                                     viewModel.setDigestTime(h, m)
@@ -1070,7 +1124,22 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleLaunchIntent(intent: Intent?) {
-        val target = intent?.getStringExtra(EXTRA_OPEN_TAB) ?: return
+        intent ?: return
+        val installPath = intent.getStringExtra(EXTRA_INSTALL_UPDATE_PATH)
+        if (!installPath.isNullOrBlank()) {
+            intent.removeExtra(EXTRA_INSTALL_UPDATE_PATH)
+            val apkFile = resolveSafeCachedApk(installPath)
+            if (apkFile != null) {
+                UpdateChecker.installDownloadedApk(this, apkFile).onFailure { err ->
+                    showSpoolToast(err.localizedMessage ?: "Installer unavailable", SpoolToastTone.ERROR)
+                }
+            } else {
+                showSpoolToast("Update file not found — check for updates", SpoolToastTone.WARN)
+            }
+            return
+        }
+        val target = intent.getStringExtra(EXTRA_OPEN_TAB) ?: return
+        intent.removeExtra(EXTRA_OPEN_TAB)
         viewModel.closeThread()
         viewModel.closeSettings()
         viewModel.closeLogs()
@@ -1079,6 +1148,19 @@ class MainActivity : FragmentActivity() {
             "watched" -> viewModel.openWatchedFeed()
             "apps" -> viewModel.selectTab(VaultTab.APPS)
         }
+    }
+
+    private fun resolveSafeCachedApk(path: String): File? {
+        return runCatching {
+            val cacheRoot = cacheDir.canonicalFile
+            val target = File(path).canonicalFile
+            val insideCache = target.path.startsWith(cacheRoot.path + File.separator)
+            if (insideCache && target.isFile && target.extension.equals("apk", ignoreCase = true)) {
+                target
+            } else {
+                null
+            }
+        }.getOrNull()
     }
 
     override fun onStart() {
@@ -1355,6 +1437,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_OPEN_TAB = "extra_open_tab"
+        const val EXTRA_INSTALL_UPDATE_PATH = "extra_install_update_path"
         private const val MAX_IMPORT_BYTES = 10 * 1024 * 1024
         private const val MAX_SHARE_TEXT_BYTES = 200 * 1024
         private var startupPermsPrompted = false

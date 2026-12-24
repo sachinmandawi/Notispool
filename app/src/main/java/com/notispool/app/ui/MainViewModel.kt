@@ -563,6 +563,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setWatchAlertsEnabled(enabled: Boolean) = repo.setWatchAlertsEnabled(enabled)
 
+    fun setUpdateNotificationsEnabled(enabled: Boolean) = repo.setUpdateNotificationsEnabled(enabled)
+
+    fun getLastUpdateCheckMs(): Long = repo.getLastUpdateCheckMs()
+
+    fun setLastUpdateCheckMs(value: Long) = repo.setLastUpdateCheckMs(value)
+
     fun markNotifPrompted() = repo.setNotifPermPrompted(true)
 
     fun setRetentionDays(days: Int) = repo.setRetentionDays(days)

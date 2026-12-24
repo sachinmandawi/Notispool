@@ -8,6 +8,7 @@ import com.notispool.app.data.prefs.VaultPrefs
 import com.notispool.app.data.repo.VaultRepository
 import com.notispool.app.service.LauncherBadge
 import com.notispool.app.util.SpoolLogger
+import com.notispool.app.util.UpdateNotifier
 import com.notispool.app.worker.WorkScheduler
 
 class NotispoolApp : Application() {
@@ -57,6 +58,7 @@ class NotispoolApp : Application() {
         nm.createNotificationChannel(digestChannel)
         nm.createNotificationChannel(watchChannel)
         LauncherBadge.ensureChannel(this)
+        UpdateNotifier.ensureChannel(this)
     }
 
     companion object {

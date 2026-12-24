@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MarkChatUnread
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PauseCircleOutline
@@ -125,6 +126,10 @@ import com.notispool.app.ui.theme.SpoolThemeSpec
 import com.notispool.app.ui.theme.spoolScreenWallpaper
 import com.notispool.app.util.UpdateChecker
 import com.notispool.app.util.UpdateOutcome
+import com.sachinmandawi.donate.DonateConfig
+import com.sachinmandawi.donate.DonateMethodPresets
+import com.sachinmandawi.donate.DonatePalette
+import com.sachinmandawi.donate.DonateScreen
 import com.sachinmandawi.updater.UpdateAvailableDialog
 import com.sachinmandawi.updater.UpdateCardInfo
 import com.sachinmandawi.updater.UpdateDialogColors
@@ -143,8 +148,10 @@ private val BmcAccentYellow = Color(0xFFFFDD00)
 
 private enum class SettingsPage(val title: String) {
     MAIN("Settings"),
-    THEMES("Themes"),
     PERMISSIONS("Permissions"),
+    CAPTURE_PRIVACY("Capture & Privacy"),
+    KEYWORDS_SCHEDULE("Keywords & Schedule"),
+    THEMES("Themes"),
     BACKUP_DATA("Backup"),
     TRASH_BIN("Trash Bin"),
     DONATE("Donate")
@@ -173,6 +180,7 @@ fun SettingsScreen(
     onToggleKeepAlive: (Boolean) -> Unit,
     onToggleLauncherBadge: (Boolean) -> Unit,
     onToggleWatchAlerts: (Boolean) -> Unit,
+    onToggleUpdateNotifications: (Boolean) -> Unit,
     onSetRetentionDays: (Int) -> Unit,
     onSetDigestTime: (Int, Int) -> Unit,
     onExportTxt: () -> Unit,
@@ -239,7 +247,11 @@ fun SettingsScreen(
     val mainListState = rememberLazyListState()
 
     BackHandler(enabled = !logsOpen && activePage != SettingsPage.MAIN) {
-        activePage = if (activePage == SettingsPage.TRASH_BIN) SettingsPage.BACKUP_DATA else SettingsPage.MAIN
+        activePage = if (activePage == SettingsPage.TRASH_BIN) {
+            SettingsPage.CAPTURE_PRIVACY
+        } else {
+            SettingsPage.MAIN
+        }
     }
 
     val backdrop = spoolTintedInsetBg()
@@ -249,51 +261,18 @@ fun SettingsScreen(
         Modifier
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(backdrop)
             .then(settingsWallpaperMod)
             .consumeOverlayTouches()
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
-        // CleanBar-style floating circle back button + bold page title
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SpoolCircleBackButton(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    activePage = when (activePage) {
-                        SettingsPage.MAIN -> {
-                            onBack()
-                            return@SpoolCircleBackButton
-                        }
-                        SettingsPage.TRASH_BIN -> SettingsPage.BACKUP_DATA
-                        else -> SettingsPage.MAIN
-                    }
-                }
-            )
-            Spacer(Modifier.width(14.dp))
-            Text(
-                text = activePage.title,
-                color = c.text,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
         AnimatedContent(
             targetState = activePage,
             transitionSpec = {
                 val forward = targetState != SettingsPage.MAIN &&
-                    !(initialState == SettingsPage.TRASH_BIN && targetState == SettingsPage.BACKUP_DATA)
+                    !(initialState == SettingsPage.TRASH_BIN && targetState == SettingsPage.CAPTURE_PRIVACY)
                 if (forward) {
                     (slideInHorizontally(tween(200)) { it / 4 } + fadeIn(tween(170))) togetherWith
                         (slideOutHorizontally(tween(170)) { -it / 6 } + fadeOut(tween(130)))
@@ -303,395 +282,576 @@ fun SettingsScreen(
                 }
             },
             label = "settingsPage",
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.fillMaxSize()
         ) { page ->
-            when (page) {
-                SettingsPage.MAIN -> {
-                    val grantedCount = listOf(permEnabled, notifPermGranted, batteryExempt).count { it }
-                    val allGranted = grantedCount == 3
-                    val permColor = if (allGranted) c.mint else c.amber
-                    val permBg = spoolIconTintBg(permColor, c.isDark)
-
-                    LazyColumn(
-                        state = mainListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+            if (page == SettingsPage.DONATE) {
+                val donatePalette = remember(c, activeMeta.hasArt, backdrop) {
+                    DonatePalette(
+                        isDark = c.isDark,
+                        background = if (activeMeta.hasArt) Color.Transparent else backdrop,
+                        surface = c.surface,
+                        border = c.lineSoft,
+                        text = c.text,
+                        muted = c.muted,
+                        chevron = c.dim,
+                        accent = c.accent,
+                        violet = c.violet,
+                        amber = c.amber,
+                        cyan = c.cyan,
+                        mint = c.mint,
+                        cardAlpha = if (activeMeta.hasArt) 0.90f else 1f
+                    )
+                }
+                val donateConfig = remember {
+                    DonateConfig(
+                        appName = "Notispool",
+                        buyMeACoffeeUrl = UpdateChecker.BUY_ME_A_COFFEE_URL,
+                        displayUrl = UpdateChecker.BUY_ME_A_COFFEE_DISPLAY,
+                        title = "Support Notispool",
+                        description = "100% local, open-source & ad-free. If the app helps you recover messages, a coffee keeps updates coming.",
+                        ctaLabel = "Buy me a coffee",
+                        paymentMethodsLine = "Cards · Apple Pay · Google Pay  •  Always optional",
+                        githubRepoUrl = UpdateChecker.GITHUB_REPO_URL,
+                        starSubtitle = "Helps others discover Notispool",
+                        shareSubtitle = "Tell a friend who misses deleted chats",
+                        bugReportSubtitle = "Send feedback & device info",
+                        showSupportLinkCard = true,
+                        otherMethods = listOf(
+                            DonateMethodPresets.upi(UpdateChecker.UPI_ID, R.drawable.ic_upi),
+                            DonateMethodPresets.binancePay(UpdateChecker.BINANCE_UID, R.drawable.ic_binance)
+                        )
+                    )
+                }
+                DonateScreen(
+                    config = donateConfig,
+                    coffeeIconRes = R.drawable.ic_buymeacoffee,
+                    onBack = { activePage = SettingsPage.MAIN },
+                    onOpenUrl = onOpenUrl,
+                    onCopyLink = { url -> onCopyDonation("Support link", url) },
+                    onCopyMethod = onCopyDonation,
+                    onShareApp = onShareApp,
+                    onReportBug = onReportBug,
+                    palette = donatePalette,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                ) {
+                    // CleanBar-style floating circle back button + bold page title
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Permissions summary entry (opens clean toggle subpage)
-                        item(key = "permissions") {
-                            SpoolGroupCard {
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.Shield,
-                                    iconBg = permBg,
-                                    iconTint = permColor,
-                                    title = "Permissions",
-                                    trailingContent = {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(999.dp))
-                                                    .background(permBg)
-                                                    .padding(horizontal = 8.5.dp, vertical = 3.5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(6.dp)
-                                                        .clip(CircleShape)
-                                                        .background(permColor)
-                                                )
-                                                Text(
-                                                    text = "$grantedCount/3",
-                                                    color = permColor,
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            SettingsChevronTrailing()
-                                        }
-                                    },
-                                    onClick = { activePage = SettingsPage.PERMISSIONS }
-                                )
-                            }
-                        }
-
-                        // Themes & Backup
-                        item(key = "themes_backup") {
-                            SpoolGroupCard {
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.Palette,
-                                    iconBg = spoolIconTintBg(c.accent, c.isDark),
-                                    iconTint = c.accent,
-                                    title = "Themes",
-                                    showChevron = true,
-                                    onClick = { activePage = SettingsPage.THEMES }
-                                )
-                                SpoolGroupDivider()
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.Backup,
-                                    iconBg = spoolIconTintBg(c.mint, c.isDark),
-                                    iconTint = c.mint,
-                                    title = "Backup",
-                                    badgeText = if (trashedCount > 0) "$trashedCount in trash" else null,
-                                    badgeTint = c.amber,
-                                    showChevron = true,
-                                    onClick = { activePage = SettingsPage.BACKUP_DATA }
-                                )
-                            }
-                        }
-
-                        // Capture & Privacy
-                        item(key = "capture_privacy") {
-                            Column {
-                                SpoolSectionTitle("Capture & Privacy")
-                                SpoolGroupCard {
-                                    SpoolSettingsSwitchRow(
-                                        icon = Icons.Rounded.PauseCircleOutline,
-                                        iconBg = spoolIconTintBg(c.amber, c.isDark),
-                                        iconTint = c.amber,
-                                        title = "Pause capture",
-                                        checked = settings.capturePaused,
-                                        activeTrackColor = c.amber,
-                                        onCheckedChange = onTogglePause
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsSwitchRow(
-                                        icon = Icons.Rounded.Lock,
-                                        iconBg = spoolIconTintBg(c.cyan, c.isDark),
-                                        iconTint = c.cyan,
-                                        title = "App lock",
-                                        checked = settings.biometricLockEnabled,
-                                        onCheckedChange = onToggleBiometric
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsSwitchRow(
-                                        icon = Icons.Rounded.MarkChatUnread,
-                                        iconBg = spoolIconTintBg(c.accent, c.isDark),
-                                        iconTint = c.accent,
-                                        title = "Icon badge count",
-                                        checked = settings.launcherBadgeEnabled && notifPermGranted,
-                                        onCheckedChange = onToggleLauncherBadge
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsSwitchRow(
-                                        icon = Icons.Rounded.Shield,
-                                        iconBg = spoolIconTintBg(c.mint, c.isDark),
-                                        iconTint = c.mint,
-                                        title = "Keep-alive guard",
-                                        checked = settings.keepAliveEnabled,
-                                        activeTrackColor = c.mint,
-                                        onCheckedChange = onToggleKeepAlive
-                                    )
+                        SpoolCircleBackButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                activePage = when (page) {
+                                    SettingsPage.MAIN -> {
+                                        onBack()
+                                        return@SpoolCircleBackButton
+                                    }
+                                    SettingsPage.TRASH_BIN -> SettingsPage.CAPTURE_PRIVACY
+                                    else -> SettingsPage.MAIN
                                 }
                             }
-                        }
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = page.title,
+                            color = c.text,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                        // Keywords & Schedule
-                        item(key = "keywords_schedule") {
-                            Column {
-                                SpoolSectionTitle("Keywords & Schedule")
-                                SpoolGroupCard {
-                                    SpoolSettingsSwitchRow(
-                                        icon = Icons.Rounded.NotificationsActive,
-                                        iconBg = spoolIconTintBg(c.amber, c.isDark),
-                                        iconTint = c.amber,
-                                        title = "Keyword alerts",
-                                        checked = settings.watchAlertsEnabled,
-                                        onCheckedChange = onToggleWatchAlerts
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsActionRow(
-                                        icon = Icons.Rounded.Radar,
-                                        iconBg = spoolIconTintBg(c.accent, c.isDark),
-                                        iconTint = c.accent,
-                                        title = "Watch keywords",
-                                        badgeText = if (watchKeywords.isNotEmpty()) "${watchKeywords.size}" else null,
-                                        badgeTint = c.accent,
-                                        showChevron = true,
-                                        onClick = { showWatchKeywordsDialog = true }
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsActionRow(
-                                        icon = Icons.Rounded.Block,
-                                        iconBg = spoolIconTintBg(c.coral, c.isDark),
-                                        iconTint = c.coral,
-                                        title = "Ignored words",
-                                        badgeText = if (ignoredWords.isNotEmpty()) "${ignoredWords.size}" else null,
-                                        badgeTint = c.coral,
-                                        showChevron = true,
-                                        onClick = { showIgnoredWordsDialog = true }
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsActionRow(
-                                        icon = Icons.Rounded.PersonOff,
-                                        iconBg = spoolIconTintBg(c.coral, c.isDark),
-                                        iconTint = c.coral,
-                                        title = "Excluded contacts",
-                                        badgeText = if (excludedContacts.isNotEmpty()) "${excludedContacts.size}" else null,
-                                        badgeTint = c.coral,
-                                        showChevron = true,
-                                        onClick = { showExcludedDialog = true }
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsActionRow(
-                                        icon = Icons.Rounded.Schedule,
-                                        iconBg = spoolIconTintBg(c.cyan, c.isDark),
-                                        iconTint = c.cyan,
-                                        title = "Summary time",
-                                        badgeText = formatExactTime(settings.digestHour, settings.digestMinute),
-                                        badgeTint = c.accent,
-                                        showChevron = true,
-                                        onClick = { showTimePicker = true }
-                                    )
-                                }
-                            }
-                        }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (page) {
+                            SettingsPage.MAIN -> {
+                                val grantedCount = listOf(permEnabled, notifPermGranted, batteryExempt).count { it }
+                                val allGranted = grantedCount == 3
+                                val permColor = if (allGranted) c.mint else c.amber
+                                val permBg = spoolIconTintBg(permColor, c.isDark)
 
-                        // Diagnostic Logs & Clear History
-                        item(key = "logs_clear") {
-                            SpoolGroupCard {
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.BugReport,
-                                    iconBg = spoolIconTintBg(c.accent, c.isDark),
-                                    iconTint = c.accent,
-                                    title = "Diagnostic Logs",
-                                    showChevron = true,
-                                    onClick = onOpenLogs
-                                )
-                                SpoolGroupDivider()
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.DeleteOutline,
-                                    iconBg = spoolIconTintBg(c.coral, c.isDark),
-                                    iconTint = c.coral,
-                                    title = "Clear History",
-                                    showChevron = true,
-                                    onClick = { showClearDialog = true }
-                                )
-                            }
-                        }
-
-                        // Donate card (CleanBar warm gradient card)
-                        item(key = "donate") {
-                            val donateCardBg = spoolCardBg()
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                BmcAccentYellow.copy(alpha = if (c.isDark) 0.11f else 0.16f),
-                                                donateCardBg
+                                LazyColumn(
+                                    state = mainListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    // Permissions summary entry (opens clean toggle subpage)
+                                    item(key = "permissions") {
+                                        SpoolGroupCard {
+                                            SpoolSettingsActionRow(
+                                                icon = Icons.Rounded.Shield,
+                                                iconBg = permBg,
+                                                iconTint = permColor,
+                                                title = "Permissions",
+                                                trailingContent = {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(999.dp))
+                                                                .background(permBg)
+                                                                .padding(horizontal = 8.5.dp, vertical = 3.5.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(6.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(permColor)
+                                                            )
+                                                            Text(
+                                                                text = "$grantedCount/3",
+                                                                color = permColor,
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                        SettingsChevronTrailing()
+                                                    }
+                                                },
+                                                onClick = { activePage = SettingsPage.PERMISSIONS }
                                             )
-                                        )
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = BmcAccentYellow.copy(alpha = if (c.isDark) 0.24f else 0.38f),
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
-                            ) {
-                                SpoolSettingsActionRow(
-                                    drawableId = R.drawable.ic_buymeacoffee,
-                                    useRawDrawable = true,
-                                    iconBg = BmcAccentYellow,
-                                    title = "Donate",
-                                    showChevron = true,
-                                    onClick = { activePage = SettingsPage.DONATE }
-                                )
-                            }
-                        }
-
-                        // More apps (CleanBar & NetCordon)
-                        item(key = "more_apps") {
-                            Column {
-                                SpoolSectionTitle("More apps")
-                                SpoolGroupCard {
-                                    SpoolSettingsActionRow(
-                                        drawableId = R.drawable.ic_cleanbar_promo,
-                                        useRawDrawable = true,
-                                        rawDrawableSize = 36.dp,
-                                        iconBg = Color.Transparent,
-                                        title = "CleanBar",
-                                        subtitle = "1-tap status bar hider via Shizuku",
-                                        trailingContent = { SettingsExternalTrailing() },
-                                        onClick = { onOpenUrl(CLEANBAR_REPO_URL) }
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsActionRow(
-                                        drawableId = R.drawable.ic_netcordon_promo,
-                                        useRawDrawable = true,
-                                        rawDrawableSize = 36.dp,
-                                        iconBg = Color.Transparent,
-                                        title = "NetCordon",
-                                        subtitle = "Rootless firewall via Shizuku",
-                                        trailingContent = { SettingsExternalTrailing() },
-                                        onClick = { onOpenUrl(NETCORDON_REPO_URL) }
-                                    )
-                                }
-                            }
-                        }
-
-                        // About (Check for Updates + Share + GitHub + Report Bug)
-                        item(key = "about") {
-                            SpoolGroupCard {
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.SystemUpdate,
-                                    iconBg = spoolIconTintBg(c.accent, c.isDark),
-                                    iconTint = c.accent,
-                                    title = "Check for Updates",
-                                    trailingContent = {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(c.surface2)
-                                                    .border(1.dp, c.line, RoundedCornerShape(8.dp))
-                                                    .padding(horizontal = 7.5.dp, vertical = 2.5.dp)
-                                            ) {
-                                                Text(
-                                                    text = "v${BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V")}",
-                                                    color = c.muted,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            if (checkingUpdate) {
-                                                CircularProgressIndicator(
-                                                    color = c.accent,
-                                                    strokeWidth = 2.dp,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            } else {
-                                                SettingsChevronTrailing()
-                                            }
                                         }
-                                    },
-                                    onClick = {
-                                        if (checkingUpdate) return@SpoolSettingsActionRow
-                                        checkingUpdate = true
-                                        scope.launch {
-                                            val outcome = UpdateChecker.checkForUpdates(BuildConfig.VERSION_NAME)
-                                            checkingUpdate = false
-                                            when (outcome) {
-                                                is UpdateOutcome.Available -> updateDialogState = UpdateDialogState.Available(
-                                                    UpdateCardInfo(
-                                                        latestVersion = outcome.latestVersion,
-                                                        downloadUrl = outcome.downloadUrl,
-                                                        releaseNotes = outcome.releaseNotes,
-                                                        htmlUrl = outcome.releaseUrl
+                                    }
+
+                                    // Core preference subpages
+                                    item(key = "preferences") {
+                                        SpoolGroupCard {
+                                            SpoolSettingsActionRow(
+                                                icon = Icons.Rounded.Lock,
+                                                iconBg = spoolIconTintBg(c.cyan, c.isDark),
+                                                iconTint = c.cyan,
+                                                title = "Capture & Privacy",
+                                                badgeText = when {
+                                                    settings.capturePaused -> "Paused"
+                                                    trashedCount > 0 -> "$trashedCount in trash"
+                                                    else -> null
+                                                },
+                                                badgeTint = c.amber,
+                                                showChevron = true,
+                                                onClick = { activePage = SettingsPage.CAPTURE_PRIVACY }
+                                            )
+                                            SpoolGroupDivider()
+                                            SpoolSettingsActionRow(
+                                                icon = Icons.Rounded.Schedule,
+                                                iconBg = spoolIconTintBg(c.amber, c.isDark),
+                                                iconTint = c.amber,
+                                                title = "Keywords & Schedule",
+                                                badgeText = formatExactTime(settings.digestHour, settings.digestMinute),
+                                                badgeTint = c.accent,
+                                                showChevron = true,
+                                                onClick = { activePage = SettingsPage.KEYWORDS_SCHEDULE }
+                                            )
+                                            SpoolGroupDivider()
+                                            SpoolSettingsActionRow(
+                                                icon = Icons.Rounded.Palette,
+                                                iconBg = spoolIconTintBg(c.accent, c.isDark),
+                                                iconTint = c.accent,
+                                                title = "Themes",
+                                                showChevron = true,
+                                                onClick = { activePage = SettingsPage.THEMES }
+                                            )
+                                            SpoolGroupDivider()
+                                            SpoolSettingsActionRow(
+                                                icon = Icons.Rounded.Backup,
+                                                iconBg = spoolIconTintBg(c.mint, c.isDark),
+                                                iconTint = c.mint,
+                                                title = "Backup",
+                                                showChevron = true,
+                                                onClick = { activePage = SettingsPage.BACKUP_DATA }
+                                            )
+                                        }
+                                    }
+
+                                    // Diagnostic Logs & Clear History
+                                    item(key = "logs_clear") {
+                                        SpoolGroupCard {
+                                            SpoolSettingsActionRow(
+                                                icon = Icons.Rounded.BugReport,
+                                                iconBg = spoolIconTintBg(c.accent, c.isDark),
+                                                iconTint = c.accent,
+                                                title = "Diagnostic Logs",
+                                                showChevron = true,
+                                                onClick = onOpenLogs
+                                            )
+                                            SpoolGroupDivider()
+                                            SpoolSettingsActionRow(
+                                                icon = Icons.Rounded.DeleteOutline,
+                                                iconBg = spoolIconTintBg(c.coral, c.isDark),
+                                                iconTint = c.coral,
+                                                title = "Clear History",
+                                                showChevron = true,
+                                                onClick = { showClearDialog = true }
+                                            )
+                                        }
+                                    }
+
+                                    // Donate card (CleanBar warm gradient card)
+                                    item(key = "donate") {
+                                        val donateCardBg = spoolCardBg()
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(
+                                                            BmcAccentYellow.copy(alpha = if (c.isDark) 0.11f else 0.16f),
+                                                            donateCardBg
+                                                        )
                                                     )
                                                 )
-                                                is UpdateOutcome.UpToDate -> {
-                                                    onShowToast(
-                                                        "Notispool v${outcome.version} is up to date",
-                                                        SpoolToastTone.SUCCESS
-                                                    )
-                                                }
-                                                UpdateOutcome.NoPublicRelease -> showReleasesFallback = true
-                                                is UpdateOutcome.Error -> {
-                                                    onShowToast(
-                                                        "Update check failed: ${outcome.message}",
-                                                        SpoolToastTone.ERROR
-                                                    )
-                                                }
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = BmcAccentYellow.copy(alpha = if (c.isDark) 0.24f else 0.38f),
+                                                    shape = RoundedCornerShape(20.dp)
+                                                )
+                                        ) {
+                                            SpoolSettingsActionRow(
+                                                drawableId = R.drawable.ic_buymeacoffee,
+                                                useRawDrawable = true,
+                                                iconBg = BmcAccentYellow,
+                                                title = "Donate",
+                                                showChevron = true,
+                                                onClick = { activePage = SettingsPage.DONATE }
+                                            )
+                                        }
+                                    }
+
+                                    // More apps (CleanBar & NetCordon)
+                                    item(key = "more_apps") {
+                                        Column {
+                                            SpoolSectionTitle("More apps")
+                                            SpoolGroupCard {
+                                                SpoolSettingsActionRow(
+                                                    drawableId = R.drawable.ic_cleanbar_promo,
+                                                    useRawDrawable = true,
+                                                    rawDrawableSize = 36.dp,
+                                                    iconBg = Color.Transparent,
+                                                    title = "CleanBar",
+                                                    subtitle = "1-tap status bar hider via Shizuku",
+                                                    trailingContent = { SettingsExternalTrailing() },
+                                                    onClick = { onOpenUrl(CLEANBAR_REPO_URL) }
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    drawableId = R.drawable.ic_netcordon_promo,
+                                                    useRawDrawable = true,
+                                                    rawDrawableSize = 36.dp,
+                                                    iconBg = Color.Transparent,
+                                                    title = "NetCordon",
+                                                    subtitle = "Rootless firewall via Shizuku",
+                                                    trailingContent = { SettingsExternalTrailing() },
+                                                    onClick = { onOpenUrl(NETCORDON_REPO_URL) }
+                                                )
                                             }
                                         }
                                     }
-                                )
-                                SpoolGroupDivider()
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.Share,
-                                    iconBg = spoolIconTintBg(c.violet, c.isDark),
-                                    iconTint = c.violet,
-                                    title = "Share App",
-                                    showChevron = true,
-                                    onClick = onShareApp
-                                )
-                                SpoolGroupDivider()
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.Code,
-                                    iconBg = spoolIconTintBg(c.mint, c.isDark),
-                                    iconTint = c.mint,
-                                    title = "GitHub",
-                                    trailingContent = { SettingsExternalTrailing() },
-                                    onClick = { onOpenUrl(UpdateChecker.GITHUB_REPO_URL) }
-                                )
-                                SpoolGroupDivider()
-                                SpoolSettingsActionRow(
-                                    icon = Icons.Rounded.BugReport,
-                                    iconBg = spoolIconTintBg(c.amber, c.isDark),
-                                    iconTint = c.amber,
-                                    title = "Report Bug",
-                                    trailingContent = { SettingsExternalTrailing() },
-                                    onClick = onReportBug
+
+                                    // About (Check for Updates + Update Notifications + Share + GitHub + Report Bug)
+                                    item(key = "about") {
+                                        Column {
+                                            SpoolSectionTitle("About")
+                                            SpoolGroupCard {
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.SystemUpdate,
+                                                    iconBg = spoolIconTintBg(c.accent, c.isDark),
+                                                    iconTint = c.accent,
+                                                    title = "Check for Updates",
+                                                    trailingContent = {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(8.dp))
+                                                                    .background(c.surface2)
+                                                                    .border(1.dp, c.line, RoundedCornerShape(8.dp))
+                                                                    .padding(horizontal = 7.5.dp, vertical = 2.5.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = "v${BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V")}",
+                                                                    color = c.muted,
+                                                                    fontSize = 10.sp,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    maxLines = 1
+                                                                )
+                                                            }
+                                                            if (checkingUpdate) {
+                                                                CircularProgressIndicator(
+                                                                    color = c.accent,
+                                                                    strokeWidth = 2.dp,
+                                                                    modifier = Modifier.size(16.dp)
+                                                                )
+                                                            } else {
+                                                                SettingsChevronTrailing()
+                                                            }
+                                                        }
+                                                    },
+                                                    onClick = {
+                                                        if (checkingUpdate) return@SpoolSettingsActionRow
+                                                        checkingUpdate = true
+                                                        scope.launch {
+                                                            val outcome = UpdateChecker.checkForUpdates(BuildConfig.VERSION_NAME)
+                                                            checkingUpdate = false
+                                                            when (outcome) {
+                                                                is UpdateOutcome.Available -> updateDialogState = UpdateDialogState.Available(
+                                                                    UpdateCardInfo(
+                                                                        latestVersion = outcome.latestVersion,
+                                                                        downloadUrl = outcome.downloadUrl,
+                                                                        releaseNotes = outcome.releaseNotes,
+                                                                        htmlUrl = outcome.releaseUrl
+                                                                    )
+                                                                )
+                                                                is UpdateOutcome.UpToDate -> {
+                                                                    onShowToast(
+                                                                        "Notispool v${outcome.version} is up to date",
+                                                                        SpoolToastTone.SUCCESS
+                                                                    )
+                                                                }
+                                                                UpdateOutcome.NoPublicRelease -> showReleasesFallback = true
+                                                                is UpdateOutcome.Error -> {
+                                                                    onShowToast(
+                                                                        "Update check failed: ${outcome.message}",
+                                                                        SpoolToastTone.ERROR
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsSwitchRow(
+                                                    icon = Icons.Rounded.Notifications,
+                                                    iconBg = spoolIconTintBg(c.mint, c.isDark),
+                                                    iconTint = c.mint,
+                                                    title = "Update Notifications",
+                                                    subtitle = "Auto-check every 12h",
+                                                    checked = settings.updateNotificationsEnabled,
+                                                    activeTrackColor = c.mint,
+                                                    onCheckedChange = onToggleUpdateNotifications
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.Share,
+                                                    iconBg = spoolIconTintBg(c.violet, c.isDark),
+                                                    iconTint = c.violet,
+                                                    title = "Share App",
+                                                    showChevron = true,
+                                                    onClick = onShareApp
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.Code,
+                                                    iconBg = spoolIconTintBg(c.mint, c.isDark),
+                                                    iconTint = c.mint,
+                                                    title = "GitHub",
+                                                    trailingContent = { SettingsExternalTrailing() },
+                                                    onClick = { onOpenUrl(UpdateChecker.GITHUB_REPO_URL) }
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.BugReport,
+                                                    iconBg = spoolIconTintBg(c.amber, c.isDark),
+                                                    iconTint = c.amber,
+                                                    title = "Report Bug",
+                                                    trailingContent = { SettingsExternalTrailing() },
+                                                    onClick = onReportBug
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingsPage.CAPTURE_PRIVACY -> {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    item(key = "sub_capture") {
+                                        Column {
+                                            SpoolSectionTitle("Capture")
+                                            SpoolGroupCard {
+                                                SpoolSettingsSwitchRow(
+                                                    icon = Icons.Rounded.PauseCircleOutline,
+                                                    iconBg = spoolIconTintBg(c.amber, c.isDark),
+                                                    iconTint = c.amber,
+                                                    title = "Pause capture",
+                                                    checked = settings.capturePaused,
+                                                    activeTrackColor = c.amber,
+                                                    onCheckedChange = onTogglePause
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsSwitchRow(
+                                                    icon = Icons.Rounded.MarkChatUnread,
+                                                    iconBg = spoolIconTintBg(c.accent, c.isDark),
+                                                    iconTint = c.accent,
+                                                    title = "Icon badge count",
+                                                    checked = settings.launcherBadgeEnabled && notifPermGranted,
+                                                    onCheckedChange = onToggleLauncherBadge
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsSwitchRow(
+                                                    icon = Icons.Rounded.Shield,
+                                                    iconBg = spoolIconTintBg(c.mint, c.isDark),
+                                                    iconTint = c.mint,
+                                                    title = "Keep-alive guard",
+                                                    checked = settings.keepAliveEnabled,
+                                                    activeTrackColor = c.mint,
+                                                    onCheckedChange = onToggleKeepAlive
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.DeleteSweep,
+                                                    iconBg = spoolIconTintBg(c.cyan, c.isDark),
+                                                    iconTint = c.cyan,
+                                                    title = "Auto-clean",
+                                                    subtitle = if (settings.retentionDays <= 0) "Never delete old alerts" else "Keep ${settings.retentionDays} days",
+                                                    showChevron = true,
+                                                    onClick = { showRetentionPicker = true }
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.RestoreFromTrash,
+                                                    iconBg = spoolIconTintBg(if (trashedCount > 0) c.amber else c.muted, c.isDark),
+                                                    iconTint = if (trashedCount > 0) c.amber else c.muted,
+                                                    title = "Trash Bin",
+                                                    subtitle = if (trashedCount == 0) {
+                                                        "Empty • Kept for 7 days"
+                                                    } else {
+                                                        "$trashedCount items • Auto-deletes after 7 days"
+                                                    },
+                                                    badgeText = if (trashedCount > 0) "$trashedCount" else null,
+                                                    badgeTint = c.amber,
+                                                    showChevron = true,
+                                                    onClick = { activePage = SettingsPage.TRASH_BIN }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    item(key = "sub_privacy") {
+                                        Column {
+                                            SpoolSectionTitle("Privacy")
+                                            SpoolGroupCard {
+                                                SpoolSettingsSwitchRow(
+                                                    icon = Icons.Rounded.Lock,
+                                                    iconBg = spoolIconTintBg(c.cyan, c.isDark),
+                                                    iconTint = c.cyan,
+                                                    title = "App Lock",
+                                                    checked = settings.biometricLockEnabled,
+                                                    onCheckedChange = onToggleBiometric
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.PersonOff,
+                                                    iconBg = spoolIconTintBg(c.coral, c.isDark),
+                                                    iconTint = c.coral,
+                                                    title = "Excluded contacts",
+                                                    badgeText = if (excludedContacts.isNotEmpty()) "${excludedContacts.size}" else null,
+                                                    badgeTint = c.coral,
+                                                    showChevron = true,
+                                                    onClick = { showExcludedDialog = true }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingsPage.KEYWORDS_SCHEDULE -> {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    item(key = "sub_keywords") {
+                                        Column {
+                                            SpoolSectionTitle("Keywords")
+                                            SpoolGroupCard {
+                                                SpoolSettingsSwitchRow(
+                                                    icon = Icons.Rounded.NotificationsActive,
+                                                    iconBg = spoolIconTintBg(c.amber, c.isDark),
+                                                    iconTint = c.amber,
+                                                    title = "Keyword alerts",
+                                                    checked = settings.watchAlertsEnabled,
+                                                    onCheckedChange = onToggleWatchAlerts
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.Radar,
+                                                    iconBg = spoolIconTintBg(c.accent, c.isDark),
+                                                    iconTint = c.accent,
+                                                    title = "Watch keywords",
+                                                    badgeText = if (watchKeywords.isNotEmpty()) "${watchKeywords.size}" else null,
+                                                    badgeTint = c.accent,
+                                                    showChevron = true,
+                                                    onClick = { showWatchKeywordsDialog = true }
+                                                )
+                                                SpoolGroupDivider()
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.Block,
+                                                    iconBg = spoolIconTintBg(c.coral, c.isDark),
+                                                    iconTint = c.coral,
+                                                    title = "Ignored words",
+                                                    badgeText = if (ignoredWords.isNotEmpty()) "${ignoredWords.size}" else null,
+                                                    badgeTint = c.coral,
+                                                    showChevron = true,
+                                                    onClick = { showIgnoredWordsDialog = true }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    item(key = "sub_schedule") {
+                                        Column {
+                                            SpoolSectionTitle("Schedule")
+                                            SpoolGroupCard {
+                                                SpoolSettingsActionRow(
+                                                    icon = Icons.Rounded.Schedule,
+                                                    iconBg = spoolIconTintBg(c.cyan, c.isDark),
+                                                    iconTint = c.cyan,
+                                                    title = "Daily Summary time",
+                                                    badgeText = formatExactTime(settings.digestHour, settings.digestMinute),
+                                                    badgeTint = c.accent,
+                                                    showChevron = true,
+                                                    onClick = { showTimePicker = true }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingsPage.THEMES -> {
+                                ThemesGalleryContent(
+                                    themeMode = settings.themeMode,
+                                    lightThemeId = settings.lightThemeId,
+                                    darkThemeId = settings.darkThemeId,
+                                    onSetThemeMode = onSetThemeMode,
+                                    onSelectTheme = onSelectTheme
                                 )
                             }
-                        }
-                    }
-                }
 
-                SettingsPage.THEMES -> {
-                    ThemesGalleryContent(
-                        themeMode = settings.themeMode,
-                        lightThemeId = settings.lightThemeId,
-                        darkThemeId = settings.darkThemeId,
-                        onSetThemeMode = onSetThemeMode,
-                        onSelectTheme = onSelectTheme
-                    )
-                }
-
-                SettingsPage.PERMISSIONS -> {
+                            SettingsPage.PERMISSIONS -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
@@ -846,40 +1006,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-
-                        // Retention & Trash Bin
-                        item(key = "backup_retention") {
-                            Column {
-                                SpoolSectionTitle("Retention")
-                                SpoolGroupCard {
-                                    SpoolSettingsActionRow(
-                                        icon = Icons.Rounded.DeleteSweep,
-                                        iconBg = spoolIconTintBg(c.cyan, c.isDark),
-                                        iconTint = c.cyan,
-                                        title = "Auto-clean",
-                                        subtitle = if (settings.retentionDays <= 0) "Never delete old alerts" else "Keep ${settings.retentionDays} days",
-                                        showChevron = true,
-                                        onClick = { showRetentionPicker = true }
-                                    )
-                                    SpoolGroupDivider()
-                                    SpoolSettingsActionRow(
-                                        icon = Icons.Rounded.RestoreFromTrash,
-                                        iconBg = spoolIconTintBg(if (trashedCount > 0) c.amber else c.muted, c.isDark),
-                                        iconTint = if (trashedCount > 0) c.amber else c.muted,
-                                        title = "Trash Bin",
-                                        subtitle = if (trashedCount == 0) {
-                                            "Empty • Kept for 7 days"
-                                        } else {
-                                            "$trashedCount items • Auto-deletes after 7 days"
-                                        },
-                                        badgeText = if (trashedCount > 0) "$trashedCount" else null,
-                                        badgeTint = c.amber,
-                                        showChevron = true,
-                                        onClick = { activePage = SettingsPage.TRASH_BIN }
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -1019,13 +1145,9 @@ fun SettingsScreen(
                     }
                 }
 
-                SettingsPage.DONATE -> {
-                    DonatePageContent(
-                        onOpenUrl = onOpenUrl,
-                        onShareApp = onShareApp,
-                        onReportBug = onReportBug,
-                        onCopyDonation = onCopyDonation
-                    )
+                SettingsPage.DONATE -> Unit
+                        }
+                    }
                 }
             }
         }
