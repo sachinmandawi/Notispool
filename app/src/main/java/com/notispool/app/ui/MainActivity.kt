@@ -29,6 +29,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,25 +50,39 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -1445,6 +1461,135 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
+@Composable
+private fun SpoolTraceFingerprintBadge(
+    tint: Color,
+    bgTint: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val timeSec = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var startNanos = -1L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (startNanos < 0L) startNanos = frameNanos
+                timeSec.floatValue = (frameNanos - startNanos) / 1_000_000_000f
+            }
+        }
+    }
+    val ridges = remember {
+        val paths = listOf(
+            Path().apply {
+                moveTo(12f, 10f)
+                cubicTo(10.9f, 10f, 10f, 10.9f, 10f, 12f)
+                cubicTo(10f, 13.02f, 9.9f, 14.51f, 9.74f, 16f)
+            },
+            Path().apply {
+                moveTo(14f, 13.12f)
+                cubicTo(14f, 15.5f, 14f, 19.5f, 13f, 22f)
+            },
+            Path().apply {
+                moveTo(17.29f, 21.02f)
+                cubicTo(17.41f, 20.42f, 17.72f, 18.72f, 17.79f, 18f)
+            },
+            Path().apply {
+                arcTo(Rect(2f, 2f, 22f, 22f), 180f, 143.13f, forceMoveTo = true)
+            },
+            Path().apply {
+                moveTo(21.8f, 16f)
+                cubicTo(22f, 14f, 21.931f, 10.646f, 21.8f, 10f)
+            },
+            Path().apply {
+                moveTo(5f, 19.5f)
+                cubicTo(5.5f, 18f, 6f, 15f, 6f, 12f)
+                cubicTo(6f, 11.3f, 6.12f, 10.6f, 6.34f, 10f)
+            },
+            Path().apply {
+                moveTo(8.65f, 22f)
+                cubicTo(8.86f, 21.34f, 9.1f, 20.68f, 9.22f, 20f)
+            },
+            Path().apply {
+                arcTo(Rect(6f, 6f, 18f, 18f), 240f, 120f, forceMoveTo = true)
+                lineTo(18f, 14f)
+            }
+        )
+        paths.map { p ->
+            val m = PathMeasure().apply { setPath(p, false) }
+            Triple(p, m, m.length)
+        }
+    }
+    val segmentPath = remember { Path() }
+
+    Box(
+        modifier = modifier
+            .size(68.dp)
+            .clip(CircleShape)
+            .background(bgTint)
+            .border(1.dp, tint.copy(alpha = 0.24f), CircleShape)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = "Unlock Notispool",
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(36.dp)) {
+            val scaleFactor = size.minDimension / 24f
+            val period = 2.2f
+            val tBase = timeSec.floatValue
+            val strokeBase = Stroke(width = 1.95f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            withTransform({
+                scale(scaleFactor, scaleFactor, pivot = Offset.Zero)
+            }) {
+                ridges.forEachIndexed { idx, (fullPath, measure, len) ->
+                    if (len <= 0f) return@forEachIndexed
+                    val stagger = (idx % 3) * 0.12f
+                    val phase = ((tBase - stagger) % period + period) % period / period
+                    val startFrac: Float
+                    val endFrac: Float
+                    val alpha: Float
+                    when {
+                        phase < 0.45f -> {
+                            val u = phase / 0.45f
+                            startFrac = 0f
+                            endFrac = u * u * (3f - 2f * u)
+                            alpha = 0.4f + 0.6f * endFrac
+                        }
+                        phase < 0.72f -> {
+                            startFrac = 0f
+                            endFrac = 1f
+                            alpha = 1f
+                        }
+                        else -> {
+                            val u = (phase - 0.72f) / 0.28f
+                            startFrac = u * u * (3f - 2f * u)
+                            endFrac = 1f
+                            alpha = 1f - 0.6f * startFrac
+                        }
+                    }
+                    drawPath(
+                        path = fullPath,
+                        color = tint.copy(alpha = 0.20f),
+                        style = strokeBase
+                    )
+                    segmentPath.reset()
+                    if (endFrac > startFrac && measure.getSegment(len * startFrac, len * endFrac, segmentPath, true)) {
+                        drawPath(
+                            path = segmentPath,
+                            color = tint.copy(alpha = alpha),
+                            style = strokeBase
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LockOverlay(
     availability: LockAvailability,
     errorMessage: String?,
@@ -1454,78 +1599,155 @@ private fun LockOverlay(
 ) {
     val c = SpoolPaletteCurrent
     val canRetryUnlock = availability != LockAvailability.NO_DEVICE_LOCK
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 32.dp)
             .pointerInput(canRetryUnlock, onUnlock) {
                 if (canRetryUnlock) {
                     detectTapGestures { onUnlock() }
                 }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            }
     ) {
+        // Privacy-safe abstract backdrop placeholder cards
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(c.muted.copy(alpha = 0.14f))
+            )
+            repeat(4) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(c.surface.copy(alpha = 0.45f))
+                        .border(1.dp, c.line.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                )
+            }
+        }
+
+        // Frosted dimmed scrim
         Box(
             modifier = Modifier
-                .size(78.dp)
-                .clip(CircleShape)
-                .background(c.pillActive)
-                .border(1.5.dp, c.accent.copy(alpha = 0.45f), CircleShape)
-                .clickable(
-                    enabled = canRetryUnlock,
-                    role = Role.Button,
-                    onClickLabel = "Unlock Notispool",
-                    onClick = onUnlock
-                ),
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .background(if (c.isDark) Color.Black.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.52f))
+        )
+
+        // Bottom floating sheet (#2 Frosted Bottom Sheet + Trace-Draw Fingerprint)
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = c.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = 14.dp,
+            border = BorderStroke(1.dp, c.line)
         ) {
-            Icon(
-                imageVector = if (availability == LockAvailability.READY) {
-                    Icons.Rounded.Fingerprint
-                } else {
-                    Icons.Rounded.Lock
-                },
-                contentDescription = null,
-                tint = c.accent,
-                modifier = Modifier.size(38.dp)
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Notispool locked",
-            color = c.text,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() }
-        )
-        Spacer(Modifier.height(6.dp))
-        val subtitle = when (availability) {
-            LockAvailability.READY -> errorMessage ?: "Tap to unlock with fingerprint or screen lock"
-            LockAvailability.NO_DEVICE_LOCK -> "Screen lock was removed on this device. Set a lock in Security settings or turn off App Lock."
-            LockAvailability.UNAVAILABLE -> errorMessage ?: "Biometric authentication is temporarily unavailable. Tap to retry."
-        }
-        Text(
-            text = subtitle,
-            color = if (errorMessage != null) c.coral else c.muted,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center
-        )
-        if (availability == LockAvailability.NO_DEVICE_LOCK) {
-            Spacer(Modifier.height(18.dp))
-            Button(
-                onClick = onOpenSecuritySettings,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Open Security Settings", fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = onDisableWithoutLock) {
-                Text("Turn off App Lock", color = c.coral, fontWeight = FontWeight.Medium)
+                Box(
+                    modifier = Modifier
+                        .width(32.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(c.muted.copy(alpha = 0.28f))
+                )
+                Spacer(Modifier.height(16.dp))
+                if (availability == LockAvailability.READY) {
+                    SpoolTraceFingerprintBadge(
+                        tint = c.accent,
+                        bgTint = c.accent.copy(alpha = 0.14f),
+                        enabled = true,
+                        onClick = onUnlock
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(CircleShape)
+                            .background(c.pillActive)
+                            .border(1.dp, c.accent.copy(alpha = 0.35f), CircleShape)
+                            .clickable(
+                                enabled = canRetryUnlock,
+                                role = Role.Button,
+                                onClickLabel = "Unlock Notispool",
+                                onClick = onUnlock
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = c.accent,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Unlock Notispool",
+                    color = c.text,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Spacer(Modifier.height(4.dp))
+                val subtitle = when (availability) {
+                    LockAvailability.READY -> errorMessage ?: "Saved notifications are private"
+                    LockAvailability.NO_DEVICE_LOCK -> "Screen lock was removed on this device. Set a lock in Security settings or turn off App Lock."
+                    LockAvailability.UNAVAILABLE -> errorMessage ?: "Biometric authentication is temporarily unavailable. Tap to retry."
+                }
+                Text(
+                    text = subtitle,
+                    color = if (errorMessage != null) c.coral else c.muted,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(18.dp))
+                if (availability == LockAvailability.NO_DEVICE_LOCK) {
+                    Button(
+                        onClick = onOpenSecuritySettings,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text("Open Security Settings", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(onClick = onDisableWithoutLock) {
+                        Text("Turn off App Lock", color = c.coral, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                } else {
+                    Button(
+                        onClick = onUnlock,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text("Unlock with Biometrics", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }
