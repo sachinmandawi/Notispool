@@ -16,13 +16,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -221,30 +224,29 @@ fun AppsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 2.dp),
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AppIconCircle(packageName = app.packageName, label = app.appLabel, size = 32.dp)
-                Spacer(Modifier.width(12.dp))
+                AppIconCircle(packageName = app.packageName, label = app.appLabel, size = 28.dp)
+                Spacer(Modifier.width(9.dp))
                 Text(
                     text = app.appLabel,
                     color = c.text,
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Spacer(Modifier.height(3.dp))
             AppRuleToggleRow("Save notifications", app.saveEnabled) {
                 onToggleSave(app.packageName, app.appLabel, it)
             }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
             AppRuleToggleRow("Mute to summary", app.digestMuted, enabled = app.saveEnabled) {
                 onToggleMute(app.packageName, app.appLabel, it)
             }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
             AppRuleToggleRow("Auto-dismiss from bar", app.dismissFromShade, enabled = app.saveEnabled) {
                 onToggleDismiss(app.packageName, app.appLabel, it)
             }
@@ -253,28 +255,33 @@ fun AppsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable {
                             activePkg = null
                             onOpenAppHistory(app.packageName, app.appLabel)
                         }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                        .padding(horizontal = 4.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Open saved history", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+                    Text("Open saved history", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
                 }
             }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            Row(
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { activePkg = null },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = c.accent,
+                    contentColor = c.onAccent
+                ),
+                shape = RoundedCornerShape(9.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End
+                    .height(32.dp)
             ) {
-                TextButton(onClick = { activePkg = null }) {
-                    Text("Done", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                }
+                Text("Done", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
@@ -285,6 +292,7 @@ fun AppsScreen(
             message = "Stop saving new notifications from all $enabledCount enabled apps?",
             confirmLabel = "Turn off",
             confirmColor = c.coral,
+            icon = Icons.Rounded.PowerSettingsNew,
             onConfirm = onTurnAllOff,
             onDismiss = { showTurnAllOffConfirm = false }
         )
@@ -302,12 +310,22 @@ private fun AppRuleToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled) { onChange(!checked) }
-            .padding(horizontal = 18.dp, vertical = 11.dp),
+            .padding(horizontal = 4.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = if (enabled) c.text else c.dim, fontSize = 14.sp)
+        Text(
+            text = label,
+            color = if (enabled) c.text else c.dim,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
         SpoolSwitch(checked = checked, onCheckedChange = { if (enabled) onChange(it) })
     }
 }

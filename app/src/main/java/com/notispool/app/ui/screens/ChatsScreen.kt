@@ -1,5 +1,6 @@
 package com.notispool.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -28,10 +31,11 @@ import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -196,7 +200,7 @@ fun ChatsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 2.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ChatAvatar(
@@ -204,23 +208,24 @@ fun ChatsScreen(
                     seed = chat.threadKey,
                     appPackageName = chat.packageName,
                     appTag = chat.appLabel,
-                    size = 34.dp
+                    size = 30.dp
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(9.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = chat.title,
                         color = c.text,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(text = chat.appLabel, color = c.muted, fontSize = 12.sp)
+                    Text(text = chat.appLabel, color = c.muted, fontSize = 10.5.sp, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
+            Spacer(Modifier.height(4.dp))
             SpoolDialogActionRow(
                 icon = Icons.Rounded.PushPin,
                 label = if (chat.isPinned) "Unpin chat" else "Pin chat",
@@ -230,7 +235,6 @@ fun ChatsScreen(
                 actionTarget = null
                 onTogglePin(chat)
             }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
             SpoolDialogActionRow(
                 icon = if (chat.isMuted) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
                 label = if (chat.isMuted) "Unmute notifications" else "Mute notifications",
@@ -240,7 +244,6 @@ fun ChatsScreen(
                 actionTarget = null
                 onToggleMute(chat)
             }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
             SpoolDialogActionRow(
                 icon = Icons.Rounded.PersonOff,
                 label = "Exclude from saving",
@@ -250,7 +253,6 @@ fun ChatsScreen(
                 actionTarget = null
                 excludeConfirmTarget = chat
             }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
             SpoolDialogActionRow(
                 icon = Icons.Rounded.DeleteOutline,
                 label = "Delete chat",
@@ -260,16 +262,21 @@ fun ChatsScreen(
                 actionTarget = null
                 deleteConfirmTarget = chat
             }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-            Row(
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { actionTarget = null },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = c.surface2,
+                    contentColor = c.muted
+                ),
+                border = BorderStroke(1.dp, c.line),
+                shape = RoundedCornerShape(9.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End
+                    .height(32.dp)
             ) {
-                TextButton(onClick = { actionTarget = null }) {
-                    Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                }
+                Text("Cancel", fontSize = 11.5.sp, maxLines = 1)
             }
         }
     }
@@ -280,6 +287,7 @@ fun ChatsScreen(
             message = "Stop saving new notifications from ${chat.title}? You can restore anytime in Settings.",
             confirmLabel = "Exclude",
             confirmColor = c.amber,
+            icon = Icons.Rounded.PersonOff,
             onConfirm = { onExcludeThread(chat) },
             onDismiss = { excludeConfirmTarget = null }
         )
@@ -290,6 +298,7 @@ fun ChatsScreen(
             title = "Delete chat?",
             message = "Remove all saved messages from ${chat.title}?",
             confirmLabel = "Delete",
+            icon = Icons.Rounded.DeleteOutline,
             onConfirm = { onDeleteThread(chat) },
             onDismiss = { deleteConfirmTarget = null }
         )

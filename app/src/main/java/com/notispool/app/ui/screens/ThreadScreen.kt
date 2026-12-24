@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -228,34 +229,39 @@ fun ThreadScreen(
                     expanded = showTopMenu,
                     onDismissRequest = { showTopMenu = false },
                     shape = RoundedCornerShape(14.dp),
-                    containerColor = c.surface2,
-                    modifier = Modifier.widthIn(min = 175.dp)
+                    containerColor = c.surface,
+                    border = BorderStroke(1.dp, c.line),
+                    modifier = Modifier.widthIn(min = 148.dp)
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (isPinned) "Unpin chat" else "Pin chat", color = c.text, fontSize = 14.sp) },
+                        text = { Text(if (isPinned) "Unpin chat" else "Pin chat", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium) },
                         leadingIcon = {
                             Icon(
                                 Icons.Rounded.PushPin,
                                 contentDescription = null,
                                 tint = if (isPinned) c.accent else c.muted,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
                         onClick = {
                             showTopMenu = false
                             onTogglePin()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text(if (isMuted) "Unmute alerts" else "Mute alerts", color = c.text, fontSize = 14.sp) },
+                        text = { Text(if (isMuted) "Unmute alerts" else "Mute alerts", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium) },
                         leadingIcon = {
                             Icon(
                                 if (isMuted) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
                                 contentDescription = null,
                                 tint = c.muted,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
                         onClick = {
                             showTopMenu = false
                             onToggleMute()
@@ -266,7 +272,8 @@ fun ThreadScreen(
                             Text(
                                 if (isExcluded) "Include contact" else "Exclude contact",
                                 color = if (isExcluded) c.accent else c.amber,
-                                fontSize = 14.sp
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium
                             )
                         },
                         leadingIcon = {
@@ -274,24 +281,28 @@ fun ThreadScreen(
                                 Icons.Rounded.PersonOff,
                                 contentDescription = null,
                                 tint = if (isExcluded) c.accent else c.amber,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
                         onClick = {
                             showTopMenu = false
                             if (isExcluded) onToggleExclude() else showConfirmExclude = true
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Delete chat", color = c.coral, fontSize = 14.sp) },
+                        text = { Text("Delete chat", color = c.coral, fontSize = 12.5.sp, fontWeight = FontWeight.Medium) },
                         leadingIcon = {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
                                 contentDescription = null,
                                 tint = c.coral,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
                         onClick = {
                             showTopMenu = false
                             showConfirmDelete = true
@@ -389,39 +400,44 @@ fun ThreadScreen(
                                             menuMsgId = msg.id
                                         }
                                     )
-                                    // Compact WhatsApp-style floating context popup anchored to bubble
+                                    // Ultra-compact CleanBar-style floating context popup anchored to bubble
                                     DropdownMenu(
                                         expanded = isSelected,
                                         onDismissRequest = { menuMsgId = null },
                                         shape = RoundedCornerShape(14.dp),
-                                        containerColor = c.surface2,
-                                        modifier = Modifier.widthIn(min = 160.dp)
+                                        containerColor = c.surface,
+                                        border = BorderStroke(1.dp, c.line),
+                                        modifier = Modifier.widthIn(min = 132.dp)
                                     ) {
                                         DropdownMenuItem(
-                                            text = { Text("Copy", color = c.text, fontSize = 14.sp) },
+                                            text = { Text("Copy", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium) },
                                             leadingIcon = {
                                                 Icon(
                                                     Icons.Rounded.ContentCopy,
                                                     contentDescription = null,
                                                     tint = c.muted,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(36.dp),
                                             onClick = {
                                                 menuMsgId = null
                                                 onCopyMessage(msg.text)
                                             }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Delete", color = c.coral, fontSize = 14.sp) },
+                                            text = { Text("Delete", color = c.coral, fontSize = 12.5.sp, fontWeight = FontWeight.Medium) },
                                             leadingIcon = {
                                                 Icon(
                                                     Icons.Rounded.DeleteOutline,
                                                     contentDescription = null,
                                                     tint = c.coral,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(36.dp),
                                             onClick = {
                                                 menuMsgId = null
                                                 onDeleteMessage(msg.id)
@@ -468,6 +484,7 @@ fun ThreadScreen(
             message = "Stop saving new notifications from ${thread.title}? You can restore anytime in Settings.",
             confirmLabel = "Exclude",
             confirmColor = c.amber,
+            icon = Icons.Rounded.PersonOff,
             onConfirm = onToggleExclude,
             onDismiss = { showConfirmExclude = false }
         )
@@ -478,6 +495,7 @@ fun ThreadScreen(
             title = "Delete chat?",
             message = "Remove all saved messages from ${thread.title}?",
             confirmLabel = "Delete",
+            icon = Icons.Rounded.DeleteOutline,
             onConfirm = onDeleteThread,
             onDismiss = { showConfirmDelete = false }
         )

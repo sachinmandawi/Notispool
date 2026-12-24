@@ -83,6 +83,8 @@ import com.notispool.app.security.LockAvailability
 import com.notispool.app.service.KeepAliveService
 import com.notispool.app.service.LauncherBadge
 import com.notispool.app.service.NotiListenerService
+import com.notispool.app.ui.components.SeasonalEvent
+import com.notispool.app.ui.components.SeasonalParticlesOverlay
 import com.notispool.app.ui.components.SpoolBottomBar
 import com.notispool.app.ui.components.SpoolFilterRow
 import com.notispool.app.ui.components.SpoolHeader
@@ -90,6 +92,7 @@ import com.notispool.app.ui.components.SpoolSearchField
 import com.notispool.app.ui.components.SpoolToastData
 import com.notispool.app.ui.components.SpoolToastHost
 import com.notispool.app.ui.components.SpoolToastTone
+import com.notispool.app.ui.components.currentSeasonalEvent
 import com.notispool.app.ui.screens.AppsScreen
 import com.notispool.app.ui.screens.ChatsScreen
 import com.notispool.app.ui.screens.DigestScreen
@@ -128,6 +131,7 @@ class MainActivity : FragmentActivity() {
     private var permEnabled by mutableStateOf(false)
     private var notifPermGranted by mutableStateOf(true)
     private var batteryExempt by mutableStateOf(false)
+    private var seasonalEvent by mutableStateOf(SeasonalEvent.NONE)
     private var lockAvailability by mutableStateOf(LockAvailability.READY)
     private var lockError by mutableStateOf<String?>(null)
     private var authPromptInFlight = false
@@ -167,6 +171,7 @@ class MainActivity : FragmentActivity() {
         permEnabled = NotiListenerService.isEnabled(this)
         notifPermGranted = LauncherBadge.hasNotificationPermission(this)
         batteryExempt = isIgnoringBatteryOptimizations()
+        seasonalEvent = currentSeasonalEvent()
         lockAvailability = BiometricGate.checkAvailability(this)
         if (viewModel.settings.value.biometricLockEnabled) {
             window.setFlags(
@@ -575,17 +580,19 @@ class MainActivity : FragmentActivity() {
                             }
                         )
                     } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .statusBarsPadding()
-                        ) {
-                            SpoolHeader(
-                                title = "Notispool",
-                                capturePaused = settings.capturePaused,
-                                onSearchClick = viewModel::toggleSearch,
-                                onMenuClick = viewModel::openSettings
-                            )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
+                            ) {
+                                SpoolHeader(
+                                    title = "Notispool",
+                                    capturePaused = settings.capturePaused,
+                                    seasonalEvent = seasonalEvent,
+                                    onSearchClick = viewModel::toggleSearch,
+                                    onMenuClick = viewModel::openSettings
+                                )
 
                             AnimatedVisibility(
                                 visible = searchOpen,
@@ -741,6 +748,14 @@ class MainActivity : FragmentActivity() {
                                 unreadMutedBadge = unreadMutedTodayCount,
                                 onSelect = viewModel::selectTab
                             )
+                            }
+                            if (seasonalEvent != SeasonalEvent.NONE && !settingsOpen && !logsOpen && openThread == null) {
+                                SeasonalParticlesOverlay(
+                                    event = seasonalEvent,
+                                    isDark = c.isDark,
+                                    accentColor = c.accent
+                                )
+                            }
                         }
 
                         // Slide-over Thread Overlay
@@ -1075,6 +1090,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         skipNextRelock = false
+        seasonalEvent = currentSeasonalEvent()
         viewModel.refreshDayBoundary()
         viewModel.refreshInstalledApps()
         refreshListenerState()

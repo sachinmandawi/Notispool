@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -68,11 +70,12 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,6 +113,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.notispool.app.data.prefs.ThemeMode
 import com.notispool.app.domain.CategoryClassifier
 import com.notispool.app.ui.VaultFilter
@@ -535,12 +539,13 @@ fun ChatAvatar(
 }
 
 /**
- * Clean minimal chatting-app header: bold title + Search + 3-dot (Settings).
+ * Clean minimal chatting-app header: bold title + optional seasonal overlay + Search + 3-dot (Settings).
  */
 @Composable
 fun SpoolHeader(
     title: String = "Notispool",
     capturePaused: Boolean = false,
+    seasonalEvent: SeasonalEvent = SeasonalEvent.NONE,
     onSearchClick: () -> Unit,
     onMenuClick: () -> Unit
 ) {
@@ -551,44 +556,75 @@ fun SpoolHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (hasArt) Color.Transparent else c.bar)
-            .padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
+            .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = title,
-                color = c.text,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box {
+                Text(
+                    text = title,
+                    color = c.text,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.45).sp,
+                    maxLines = 1
+                )
+                when (seasonalEvent) {
+                    SeasonalEvent.CHRISTMAS -> SantaHatOverlay(
+                        modifier = Modifier.offset(x = (-7).dp, y = (-8).dp)
+                    )
+                    SeasonalEvent.NEW_YEAR -> NewYearSparkleOverlay(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 12.dp, y = (-4).dp)
+                    )
+                    SeasonalEvent.REPUBLIC_DAY, SeasonalEvent.NONE -> Unit
+                }
+            }
+            if (seasonalEvent == SeasonalEvent.REPUBLIC_DAY) {
+                Spacer(Modifier.width(6.dp))
+                WavingFlagOverlay()
+            }
             if (capturePaused) {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(if (seasonalEvent == SeasonalEvent.NEW_YEAR) 14.dp else 8.dp))
                 Text(
                     text = "Paused",
                     color = c.amber,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(c.amber.copy(alpha = 0.16f))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
+            } else if (seasonalEvent != SeasonalEvent.NONE) {
+                Spacer(Modifier.width(if (seasonalEvent == SeasonalEvent.NEW_YEAR) 14.dp else 8.dp))
+                SeasonalHeaderPill(event = seasonalEvent, isDark = c.isDark)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onSearchClick()
-            }) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.text, modifier = Modifier.size(23.dp))
+            IconButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSearchClick()
+                },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.text, modifier = Modifier.size(22.dp))
             }
-            IconButton(onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onMenuClick()
-            }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Settings", tint = c.text, modifier = Modifier.size(23.dp))
+            IconButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onMenuClick()
+                },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "Settings", tint = c.text, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -917,7 +953,7 @@ private fun BottomNavCell(
 }
 
 /**
- * Modern Custom-Only Exact Time Picker Dialog (no preset buttons).
+ * Ultra-compact CleanBar-style Exact Time Picker Dialog.
  */
 @Composable
 fun CustomTimePickerDialog(
@@ -947,40 +983,63 @@ fun CustomTimePickerDialog(
         else -> hour12
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Column(
             modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 248.dp)
                 .fillMaxWidth()
-                .widthIn(max = 272.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(c.surface)
-                .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
-                .padding(top = 14.dp, bottom = 6.dp),
+                .border(1.dp, c.line, RoundedCornerShape(18.dp))
+                .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 16.dp)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(c.accent.copy(alpha = if (c.isDark) 0.16f else 0.13f))
+                    .border(1.dp, c.accent.copy(alpha = 0.45f), CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "Summary time",
-                    color = c.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "• ${formatTimeCountdown(hour24, minute)}",
-                    color = c.accent,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = c.accent,
+                    modifier = Modifier.size(16.dp)
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = "Summary time",
+                color = c.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(c.accent.copy(alpha = if (c.isDark) 0.16f else 0.13f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = formatTimeCountdown(hour24, minute),
+                    color = c.accent,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.height(10.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 TimeStepperColumn(
                     value = String.format(Locale.US, "%02d", hour12),
@@ -994,7 +1053,7 @@ fun CustomTimePickerDialog(
                         hour12 = if (hour12 <= 1) 12 else hour12 - 1
                     }
                 )
-                Text(":", color = c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(":", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 TimeStepperColumn(
                     value = String.format(Locale.US, "%02d", minute),
                     label = "MIN",
@@ -1007,10 +1066,10 @@ fun CustomTimePickerDialog(
                         minute = if (minute == 0) 59 else minute - 1
                     }
                 )
-                Spacer(Modifier.width(2.dp))
+                Spacer(Modifier.width(1.dp))
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .background(c.surface2)
                         .padding(3.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -1027,21 +1086,41 @@ fun CustomTimePickerDialog(
             }
 
             Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.surface2,
+                        contentColor = c.muted
+                    ),
+                    border = BorderStroke(1.dp, c.line),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(32.dp)
+                ) {
+                    Text("Cancel", fontSize = 11.5.sp, maxLines = 1)
                 }
-                TextButton(onClick = {
-                    onConfirm(hour24, minute)
-                    onDismiss()
-                }) {
-                    Text("Set ${formatExactTime(hour24, minute)}", color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = {
+                        onConfirm(hour24, minute)
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.accent,
+                        contentColor = c.onAccent
+                    ),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .height(32.dp)
+                ) {
+                    Text("Set ${formatExactTime(hour24, minute)}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -1054,37 +1133,37 @@ private fun TimeStepperColumn(value: String, label: String, onUp: () -> Unit, on
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .width(52.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .width(46.dp)
+                .height(24.dp)
+                .clip(RoundedCornerShape(7.dp))
                 .background(c.surface2)
                 .clickable(onClick = onUp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Increase $label", tint = c.text, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Increase $label", tint = c.text, modifier = Modifier.size(16.dp))
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Box(
             modifier = Modifier
-                .width(52.dp)
-                .height(44.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .width(46.dp)
+                .height(38.dp)
+                .clip(RoundedCornerShape(9.dp))
                 .background(c.pillActive),
             contentAlignment = Alignment.Center
         ) {
-            Text(value, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = c.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Box(
             modifier = Modifier
-                .width(52.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .width(46.dp)
+                .height(24.dp)
+                .clip(RoundedCornerShape(7.dp))
                 .background(c.surface2)
                 .clickable(onClick = onDown),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Decrease $label", tint = c.text, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Decrease $label", tint = c.text, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1094,14 +1173,14 @@ private fun AmPmChip(label: String, active: Boolean, onClick: () -> Unit) {
     val c = SpoolPaletteCurrent
     Box(
         modifier = Modifier
-            .width(40.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .width(36.dp)
+            .clip(RoundedCornerShape(7.dp))
             .background(if (active) c.accent else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (active) c.onAccent else c.muted, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = if (active) c.onAccent else c.muted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -1180,24 +1259,30 @@ fun ThemeSelectorRow(
 }
 
 /**
- * Sleek, compact WhatsApp-style dialog container used consistently across every screen.
+ * Ultra-compact CleanBar-style dialog container used consistently across every screen.
  */
 @Composable
 fun SpoolDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    maxWidth: Dp = 240.dp,
+    contentPadding: Dp = 14.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = SpoolPaletteCurrent
-    Dialog(onDismissRequest = onDismissRequest) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Column(
             modifier = modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = maxWidth)
                 .fillMaxWidth()
-                .widthIn(max = 310.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(c.surface)
-                .border(0.8.dp, c.lineSoft, RoundedCornerShape(16.dp))
-                .padding(top = 16.dp, bottom = 10.dp),
+                .border(1.dp, c.line, RoundedCornerShape(18.dp))
+                .padding(contentPadding),
             content = content
         )
     }
@@ -1214,13 +1299,14 @@ fun SpoolDialogActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, color = tint, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -1230,48 +1316,92 @@ fun SpoolConfirmDialog(
     message: String,
     confirmLabel: String,
     confirmColor: Color = SpoolPaletteCurrent.coral,
+    icon: ImageVector = Icons.Rounded.WarningAmber,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val c = SpoolPaletteCurrent
     SpoolDialog(onDismissRequest = onDismiss) {
-        Text(
-            text = title,
-            color = c.text,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 18.dp)
-        )
-        Spacer(Modifier.height(6.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 260.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = message,
-                color = c.muted,
-                fontSize = 13.5.sp,
-                lineHeight = 18.sp
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(confirmColor.copy(alpha = if (c.isDark) 0.16f else 0.13f))
+                    .border(1.dp, confirmColor.copy(alpha = 0.45f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = confirmColor,
+                    modifier = Modifier.size(17.dp)
+                )
             }
-            TextButton(onClick = {
-                onConfirm()
-                onDismiss()
-            }) {
-                Text(confirmLabel, color = confirmColor, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = title,
+                color = c.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 180.dp)
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = message,
+                    color = c.muted,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.surface2,
+                        contentColor = c.muted
+                    ),
+                    border = BorderStroke(1.dp, c.line),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(32.dp)
+                ) {
+                    Text("Cancel", fontSize = 11.5.sp, maxLines = 1)
+                }
+                Button(
+                    onClick = {
+                        onConfirm()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = confirmColor,
+                        contentColor = SpoolThemeCatalog.pickOn(confirmColor)
+                    ),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1.15f)
+                        .height(32.dp)
+                ) {
+                    Text(confirmLabel, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
             }
         }
     }
@@ -1290,47 +1420,57 @@ fun <T> ChoicePickerDialog(
         Text(
             text = title,
             color = c.text,
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
-        )
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = c.lineSoft, thickness = 0.7.dp)
-        options.forEach { (value, label) ->
-            val active = value == selected
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(if (active) c.pillActive.copy(alpha = 0.65f) else Color.Transparent)
-                    .clickable {
-                        onSelect(value)
-                        onDismiss()
-                    }
-                    .padding(horizontal = 18.dp, vertical = 11.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = label,
-                    color = if (active) c.accent else c.text,
-                    fontSize = 14.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                )
-                if (active) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(17.dp))
-                }
-            }
-            HorizontalDivider(color = c.lineSoft, thickness = 0.6.dp)
-        }
-        Row(
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = c.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                .padding(bottom = 8.dp),
+            textAlign = TextAlign.Center
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            options.forEach { (value, label) ->
+                val active = value == selected
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (active) c.pillActive else c.surface2.copy(alpha = 0.55f))
+                        .clickable {
+                            onSelect(value)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) c.accent else c.text,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                    if (active) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(15.dp))
+                    }
+                }
             }
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onDismiss,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = c.surface2,
+                contentColor = c.muted
+            ),
+            border = BorderStroke(1.dp, c.line),
+            shape = RoundedCornerShape(9.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+        ) {
+            Text("Close", fontSize = 11.5.sp, maxLines = 1)
         }
     }
 }
@@ -1378,17 +1518,17 @@ fun TermFilterEditor(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(c.surface2)
-                    .padding(horizontal = 16.dp, vertical = 11.dp)
+                    .padding(horizontal = 11.dp, vertical = 8.dp)
             ) {
                 if (draft.isEmpty()) {
-                    Text(placeholder, color = c.dim, fontSize = 13.5.sp, maxLines = 1)
+                    Text(placeholder, color = c.dim, fontSize = 11.5.sp, maxLines = 1)
                 }
                 BasicTextField(
                     value = draft,
@@ -1397,7 +1537,7 @@ fun TermFilterEditor(
                         draftHint = null
                     },
                     singleLine = true,
-                    textStyle = TextStyle(color = c.text, fontSize = 13.5.sp),
+                    textStyle = TextStyle(color = c.text, fontSize = 11.5.sp),
                     cursorBrush = SolidColor(addButtonBgColor),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submitDraft() }),
@@ -1406,30 +1546,30 @@ fun TermFilterEditor(
             }
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(addButtonBgColor)
                     .clickable(onClick = ::submitDraft),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add", tint = addButtonFgColor, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Add, contentDescription = "Add", tint = addButtonFgColor, modifier = Modifier.size(17.dp))
             }
         }
         draftHint?.let { hint ->
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = hint,
                 color = c.amber,
-                fontSize = 11.5.sp,
-                modifier = Modifier.padding(start = 12.dp)
+                fontSize = 10.sp,
+                modifier = Modifier.padding(start = 6.dp)
             )
         }
 
         if (missingSuggestions.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 missingSuggestions.forEach { preset ->
                     Row(
@@ -1440,23 +1580,23 @@ fun TermFilterEditor(
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onAddTerms(preset)
                             }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = c.muted, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(preset, color = c.muted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = c.muted, modifier = Modifier.size(11.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text(preset, color = c.muted, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
         }
 
         if (terms.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(9.dp))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 terms.forEach { term ->
                     Row(
@@ -1467,12 +1607,12 @@ fun TermFilterEditor(
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onRemoveTerm(term)
                             }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(term, color = chipFgColor, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(5.dp))
-                        Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = chipFgColor, modifier = Modifier.size(13.dp))
+                        Text(term, color = chipFgColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = chipFgColor, modifier = Modifier.size(11.dp))
                     }
                 }
             }
