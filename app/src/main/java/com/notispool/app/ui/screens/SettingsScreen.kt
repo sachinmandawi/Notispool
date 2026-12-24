@@ -452,8 +452,6 @@ fun SettingsScreen(
                                                 iconBg = spoolIconTintBg(c.amber, c.isDark),
                                                 iconTint = c.amber,
                                                 title = "Keywords & Schedule",
-                                                badgeText = formatExactTime(settings.digestHour, settings.digestMinute),
-                                                badgeTint = c.accent,
                                                 showChevron = true,
                                                 onClick = { activePage = SettingsPage.KEYWORDS_SCHEDULE }
                                             )
