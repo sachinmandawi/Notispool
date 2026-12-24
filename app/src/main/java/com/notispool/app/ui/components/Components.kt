@@ -546,6 +546,7 @@ fun SpoolHeader(
     title: String = "Notispool",
     capturePaused: Boolean = false,
     seasonalEvent: SeasonalEvent = SeasonalEvent.NONE,
+    animateSeasonal: Boolean = true,
     onSearchClick: () -> Unit,
     onMenuClick: () -> Unit
 ) {
@@ -577,19 +578,21 @@ fun SpoolHeader(
                 )
                 when (seasonalEvent) {
                     SeasonalEvent.CHRISTMAS -> SantaHatOverlay(
-                        modifier = Modifier.offset(x = (-7).dp, y = (-8).dp)
+                        modifier = Modifier.offset(x = (-7).dp, y = (-8).dp),
+                        animate = animateSeasonal
                     )
                     SeasonalEvent.NEW_YEAR -> NewYearSparkleOverlay(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .offset(x = 12.dp, y = (-4).dp)
+                            .offset(x = 12.dp, y = (-4).dp),
+                        animate = animateSeasonal
                     )
                     SeasonalEvent.REPUBLIC_DAY, SeasonalEvent.NONE -> Unit
                 }
             }
             if (seasonalEvent == SeasonalEvent.REPUBLIC_DAY) {
                 Spacer(Modifier.width(6.dp))
-                WavingFlagOverlay()
+                WavingFlagOverlay(animate = animateSeasonal)
             }
             if (capturePaused) {
                 Spacer(Modifier.width(if (seasonalEvent == SeasonalEvent.NEW_YEAR) 14.dp else 8.dp))
@@ -606,7 +609,7 @@ fun SpoolHeader(
                 )
             } else if (seasonalEvent != SeasonalEvent.NONE) {
                 Spacer(Modifier.width(if (seasonalEvent == SeasonalEvent.NEW_YEAR) 14.dp else 8.dp))
-                SeasonalHeaderPill(event = seasonalEvent, isDark = c.isDark)
+                SeasonalHeaderPill(event = seasonalEvent, isDark = c.isDark, animate = animateSeasonal)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

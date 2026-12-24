@@ -58,6 +58,9 @@ class DigestWorker(
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return Result.success()
         }
+        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) {
+            return Result.success()
+        }
 
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -79,7 +82,9 @@ class DigestWorker(
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        NotificationManagerCompat.from(applicationContext).notify(DIGEST_NOTIFICATION_ID, notification)
+        runCatching {
+            NotificationManagerCompat.from(applicationContext).notify(DIGEST_NOTIFICATION_ID, notification)
+        }
         return Result.success()
     }
 
@@ -104,8 +109,8 @@ object WorkScheduler {
     fun scheduleDigest(context: Context, hour: Int, minute: Int, replaceExisting: Boolean = true) {
         val now = Calendar.getInstance()
         val next = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
+            set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
+            set(Calendar.MINUTE, minute.coerceIn(0, 59))
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
             if (!after(now)) add(Calendar.DAY_OF_YEAR, 1)

@@ -16,8 +16,9 @@ import androidx.core.content.ContextCompat
 import com.notispool.app.BuildConfig
 import com.notispool.app.R
 import com.notispool.app.ui.MainActivity
-import kotlinx.coroutines.Job
+import com.notispool.app.worker.UpdateDownloadWorker
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Minimal 12-hour update notifier.
@@ -36,11 +37,7 @@ object UpdateNotifier {
     private const val REQ_CANCEL = 9105
     private const val REQ_INSTALL = 9106
 
-    @Volatile
-    internal var activeDownloadJob: Job? = null
-
-    @Volatile
-    internal var downloadCancelled: Boolean = false
+    internal val downloadGeneration = AtomicLong(0L)
 
     fun shouldCheckForUpdate(nowMs: Long, lastCheckMs: Long, enabled: Boolean): Boolean {
         if (!enabled) return false
@@ -64,9 +61,11 @@ object UpdateNotifier {
         return normalizedLast.isNullOrEmpty() || !normalizedLatest.equals(normalizedLast, ignoreCase = true)
     }
 
-    private fun formatVersionTag(raw: String): String {
+    internal fun formatVersionTag(raw: String): String {
         val trimmed = raw.trim()
-        return if (trimmed.startsWith("v", ignoreCase = true)) trimmed else "v$trimmed"
+        return if (trimmed.isEmpty()) "v0.0.0"
+        else if (trimmed.startsWith("v", ignoreCase = true)) "v" + trimmed.drop(1)
+        else "v$trimmed"
     }
 
     fun ensureChannel(context: Context) {
@@ -96,7 +95,7 @@ object UpdateNotifier {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    private fun buildCheckAlarmPendingIntent(context: Context): PendingIntent {
+    private fun buildCheckAlarmPendingIntent(context: Context, flags: Int = PendingIntent.FLAG_UPDATE_CURRENT): PendingIntent? {
         val intent = Intent(context.applicationContext, UpdateNotificationReceiver::class.java).apply {
             action = UpdateNotificationReceiver.ACTION_CHECK_UPDATE
         }
@@ -104,27 +103,36 @@ object UpdateNotifier {
             context.applicationContext,
             REQ_CHECK_ALARM,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            flags or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
-    fun schedule(context: Context) {
+    fun schedule(context: Context, replaceExisting: Boolean = true) {
         val appCtx = context.applicationContext
         ensureChannel(appCtx)
+        if (!replaceExisting && buildCheckAlarmPendingIntent(appCtx, PendingIntent.FLAG_NO_CREATE) != null) {
+            return
+        }
+        val pi = buildCheckAlarmPendingIntent(appCtx, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
         val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val triggerAt = System.currentTimeMillis() + UPDATE_CHECK_INTERVAL_MS
         am.setInexactRepeating(
             AlarmManager.RTC_WAKEUP,
             triggerAt,
             UPDATE_CHECK_INTERVAL_MS,
-            buildCheckAlarmPendingIntent(appCtx)
+            pi
         )
     }
 
     fun cancel(context: Context) {
         val appCtx = context.applicationContext
         val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        am?.cancel(buildCheckAlarmPendingIntent(appCtx))
+        buildCheckAlarmPendingIntent(appCtx, PendingIntent.FLAG_NO_CREATE)?.let { pi ->
+            am?.cancel(pi)
+            pi.cancel()
+        }
+        downloadGeneration.incrementAndGet()
+        UpdateDownloadWorker.cancel(appCtx)
         dismissNotification(appCtx)
     }
 
@@ -151,11 +159,12 @@ object UpdateNotifier {
         latestTag: String,
         downloadUrl: String,
         releaseUrl: String
-    ) {
+    ): Boolean {
         val appCtx = context.applicationContext
         ensureChannel(appCtx)
-        if (!canPostNotifications(appCtx)) return
+        if (!canPostNotifications(appCtx)) return false
 
+        val displayLatest = formatVersionTag(latestTag)
         val currentTag = formatVersionTag(BuildConfig.VERSION_NAME)
         val isDirectApk = downloadUrl.endsWith(".apk", ignoreCase = true) &&
             UpdateChecker.isAllowedGithubUrl(downloadUrl)
@@ -163,7 +172,7 @@ object UpdateNotifier {
         val updateNowIntent = if (isDirectApk) {
             val dlIntent = Intent(appCtx, UpdateNotificationReceiver::class.java).apply {
                 action = UpdateNotificationReceiver.ACTION_DOWNLOAD_UPDATE
-                putExtra(UpdateNotificationReceiver.EXTRA_LATEST_TAG, latestTag)
+                putExtra(UpdateNotificationReceiver.EXTRA_LATEST_TAG, displayLatest)
                 putExtra(UpdateNotificationReceiver.EXTRA_DOWNLOAD_URL, downloadUrl)
                 putExtra(UpdateNotificationReceiver.EXTRA_RELEASE_URL, releaseUrl)
             }
@@ -200,9 +209,9 @@ object UpdateNotifier {
         val notification = NotificationCompat.Builder(appCtx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notispool)
             .setColor(NOTIFICATION_COLOR)
-            .setContentTitle("Update Available: $latestTag")
+            .setContentTitle("Update Available: $displayLatest")
             .setContentText("New version is ready to download")
-            .setSubText("$currentTag → $latestTag")
+            .setSubText("$currentTag → $displayLatest")
             .setContentIntent(openAppPendingIntent(appCtx))
             .setAutoCancel(true)
             .setSilent(true)
@@ -212,9 +221,9 @@ object UpdateNotifier {
             .addAction(0, "Later", laterPendingIntent)
             .build()
 
-        runCatching {
+        return runCatching {
             NotificationManagerCompat.from(appCtx).notify(NOTIFICATION_ID, notification)
-        }
+        }.isSuccess
     }
 
     fun showDownloading(context: Context, latestTag: String, percent: Int, indeterminate: Boolean) {
@@ -222,6 +231,7 @@ object UpdateNotifier {
         ensureChannel(appCtx)
         if (!canPostNotifications(appCtx)) return
 
+        val displayLatest = formatVersionTag(latestTag)
         val clamped = percent.coerceIn(0, 100)
         val cancelIntent = Intent(appCtx, UpdateNotificationReceiver::class.java).apply {
             action = UpdateNotificationReceiver.ACTION_CANCEL_DOWNLOAD
@@ -236,7 +246,7 @@ object UpdateNotifier {
         val notification = NotificationCompat.Builder(appCtx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notispool)
             .setColor(NOTIFICATION_COLOR)
-            .setContentTitle("Downloading $latestTag…")
+            .setContentTitle("Downloading $displayLatest…")
             .setContentText(if (indeterminate) "Downloading update…" else "$clamped%")
             .setProgress(100, clamped, indeterminate)
             .setOngoing(true)
@@ -256,6 +266,7 @@ object UpdateNotifier {
         ensureChannel(appCtx)
         if (!canPostNotifications(appCtx)) return
 
+        val displayLatest = formatVersionTag(latestTag)
         val installIntent = Intent(appCtx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_INSTALL_UPDATE_PATH, apkFile.absolutePath)
@@ -270,7 +281,7 @@ object UpdateNotifier {
         val notification = NotificationCompat.Builder(appCtx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notispool)
             .setColor(NOTIFICATION_COLOR)
-            .setContentTitle("Notispool $latestTag Ready")
+            .setContentTitle("Notispool $displayLatest Ready")
             .setContentText("Tap Install to update")
             .setContentIntent(installPendingIntent)
             .setOngoing(false)

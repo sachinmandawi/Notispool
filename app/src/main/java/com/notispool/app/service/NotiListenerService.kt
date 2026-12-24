@@ -135,7 +135,7 @@ class NotiListenerService : NotificationListenerService() {
                             repo.getThreadRule(threadKey)
                         }
                         if (threadRule?.excluded == true) {
-                            SpoolLogger.i("Rule", "SKIP [excluded_contact] $appLabel | $threadTitle")
+                            SpoolLogger.i("Rule", "SKIP [excluded_contact] $appLabel")
                             continue
                         }
 
@@ -144,7 +144,7 @@ class NotiListenerService : NotificationListenerService() {
                             val isNewDelete = synchronized(seenDeleteMarkers) { seenDeleteMarkers.add(delKey) }
                             if (isNewDelete) {
                                 repo.markLastDeleted(threadKey)
-                                SpoolLogger.w("Deleted", "FLAGGED $appLabel | $threadTitle")
+                                SpoolLogger.w("Deleted", "FLAGGED $appLabel")
                                 anySavedOrFlagged = true
                             }
                             continue
@@ -152,7 +152,7 @@ class NotiListenerService : NotificationListenerService() {
 
                         val ignoredMatch = CategoryClassifier.matchIgnoredWord(threadTitle, entry.text, ignoredWords)
                         if (ignoredMatch != null) {
-                            SpoolLogger.i("Filter", "SKIP [ignored_word=$ignoredMatch] $appLabel | $threadTitle")
+                            SpoolLogger.i("Filter", "SKIP [ignored_word] $appLabel")
                             continue
                         }
 
@@ -191,8 +191,8 @@ class NotiListenerService : NotificationListenerService() {
                         SpoolLogger.s("DB", "SAVED #$rowId [$category len=${entry.text.length}${if (isMatched) " MATCH" else ""}] $appLabel")
 
                         val isContactMuted = threadRule?.muted == true
-                        if (isMatched && !isContactMuted && repo.settings.value.watchAlertsEnabled) {
-                            postWatchAlert(matchedKeyword!!, appLabel, threadTitle, entry.text, rowId.toInt())
+                        if (matchedKeyword != null && !isContactMuted && repo.settings.value.watchAlertsEnabled) {
+                            postWatchAlert(matchedKeyword, appLabel, threadTitle, entry.text, rowId.toInt())
                         }
                     }
 
@@ -232,14 +232,16 @@ class NotiListenerService : NotificationListenerService() {
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return
         }
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
 
+        val safeSlot = (id and 0x7FFFFFFF) % 500
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_OPEN_TAB, "watched")
         }
         val pi = PendingIntent.getActivity(
             this,
-            3000 + (id % 500),
+            3000 + safeSlot,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -256,7 +258,7 @@ class NotiListenerService : NotificationListenerService() {
             .build()
 
         runCatching {
-            NotificationManagerCompat.from(this).notify(5000 + (id % 500), alert)
+            NotificationManagerCompat.from(this).notify(5000 + safeSlot, alert)
         }
     }
 

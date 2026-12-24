@@ -328,6 +328,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _tab.value = newTab
         if (newTab != VaultTab.THREADS && newTab != VaultTab.FEED) {
             _filter.value = VaultFilter.ALL
+        } else if (newTab == VaultTab.THREADS && _filter.value == VaultFilter.WATCHED) {
+            _filter.value = VaultFilter.ALL
         }
     }
 

@@ -95,4 +95,12 @@ class UpdateNotificationLogicTest {
             )
         )
     }
+
+    @Test
+    fun formatVersionTagNormalizesPrefixAndBlankInput() {
+        assertEquals("v2.13.1", UpdateNotifier.formatVersionTag("2.13.1"))
+        assertEquals("v2.13.1", UpdateNotifier.formatVersionTag("v2.13.1"))
+        assertEquals("v2.13.1", UpdateNotifier.formatVersionTag(" V2.13.1 "))
+        assertEquals("v0.0.0", UpdateNotifier.formatVersionTag("   "))
+    }
 }

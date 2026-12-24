@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.abs
@@ -88,6 +91,7 @@ fun currentSeasonalEvent(): SeasonalEvent {
 fun SeasonalHeaderPill(
     event: SeasonalEvent,
     isDark: Boolean,
+    animate: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     if (event == SeasonalEvent.NONE) return
@@ -126,7 +130,7 @@ fun SeasonalHeaderPill(
         SeasonalEvent.NONE -> return
     }
     val chakraAngle = if (event == SeasonalEvent.REPUBLIC_DAY) {
-        val timeSec by rememberFrameClockSeconds()
+        val timeSec by rememberFrameClockSeconds(active = animate)
         (timeSec * 36f) % 360f
     } else {
         0f
@@ -182,8 +186,8 @@ fun SeasonalHeaderPill(
  * Uses [withFrameNanos] so it still animates smoothly when animator_duration_scale is 0x.
  */
 @Composable
-fun SantaHatOverlay(modifier: Modifier = Modifier) {
-    val timeSec by rememberFrameClockSeconds()
+fun SantaHatOverlay(modifier: Modifier = Modifier, animate: Boolean = true) {
+    val timeSec by rememberFrameClockSeconds(active = animate)
 
     Canvas(modifier = modifier.size(width = 23.dp, height = 19.dp)) {
         val w = size.width
@@ -238,8 +242,8 @@ fun SantaHatOverlay(modifier: Modifier = Modifier) {
  * Twinkling golden 4-point sparkle beside the "Notispool" wordmark (Dec 28–Jan 5).
  */
 @Composable
-fun NewYearSparkleOverlay(modifier: Modifier = Modifier) {
-    val timeSec by rememberFrameClockSeconds()
+fun NewYearSparkleOverlay(modifier: Modifier = Modifier, animate: Boolean = true) {
+    val timeSec by rememberFrameClockSeconds(active = animate)
 
     Canvas(modifier = modifier.size(13.dp)) {
         val pulse = (sin(timeSec * (2.0 * PI / 2.0)).toFloat() + 1f) * 0.5f
@@ -262,8 +266,8 @@ fun NewYearSparkleOverlay(modifier: Modifier = Modifier) {
  * Uses [withFrameNanos] so waving stays smooth even when animator scale is 0x.
  */
 @Composable
-fun WavingFlagOverlay(modifier: Modifier = Modifier) {
-    val timeSec by rememberFrameClockSeconds()
+fun WavingFlagOverlay(modifier: Modifier = Modifier, animate: Boolean = true) {
+    val timeSec by rememberFrameClockSeconds(active = animate)
     val wave = sin(timeSec * (2.0 * PI / 2.4)).toFloat()
 
     Canvas(
@@ -477,14 +481,18 @@ fun SeasonalParticlesOverlay(
 }
 
 @Composable
-private fun rememberFrameClockSeconds(): State<Float> {
+private fun rememberFrameClockSeconds(active: Boolean = true): State<Float> {
     val timeSec = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        var startNanos = -1L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                if (startNanos < 0L) startNanos = frameNanos
-                timeSec.floatValue = (frameNanos - startNanos) / 1_000_000_000f
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, active) {
+        if (!active) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var startNanos = -1L
+            while (true) {
+                withFrameNanos { frameNanos ->
+                    if (startNanos < 0L) startNanos = frameNanos
+                    timeSec.floatValue = (frameNanos - startNanos) / 1_000_000_000f
+                }
             }
         }
     }

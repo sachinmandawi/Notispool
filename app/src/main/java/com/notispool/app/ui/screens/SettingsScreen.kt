@@ -228,6 +228,7 @@ fun SettingsScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateDialogState by remember { mutableStateOf<UpdateDialogState>(UpdateDialogState.Hidden) }
     var updateDownloadJob by remember { mutableStateOf<Job?>(null) }
+    var updateDownloadGen by remember { mutableStateOf(0L) }
     var showReleasesFallback by remember { mutableStateOf(false) }
 
     val updateColors = UpdateDialogColors(
@@ -1336,6 +1337,8 @@ fun SettingsScreen(
             updateDialogState = UpdateDialogState.Hidden
             return
         }
+        val gen = updateDownloadGen + 1L
+        updateDownloadGen = gen
         updateDownloadJob?.cancel()
         updateDialogState = UpdateDialogState.Downloading(card)
         updateDownloadJob = scope.launch {
@@ -1343,8 +1346,11 @@ fun SettingsScreen(
                 context = ctx,
                 downloadUrl = card.downloadUrl
             ) { done, total ->
-                updateDialogState = UpdateDialogState.Downloading(card, done, total)
+                if (updateDownloadGen == gen && updateDialogState is UpdateDialogState.Downloading) {
+                    updateDialogState = UpdateDialogState.Downloading(card, done, total)
+                }
             }
+            if (updateDownloadGen != gen) return@launch
             res.onSuccess { file ->
                 updateDialogState = UpdateDialogState.Ready(card, file)
             }.onFailure { err ->
@@ -1375,7 +1381,9 @@ fun SettingsScreen(
             appName = "Notispool",
             colors = updateColors,
             onCancel = {
+                updateDownloadGen += 1L
                 updateDownloadJob?.cancel()
+                updateDownloadJob = null
                 updateDialogState = UpdateDialogState.Hidden
             },
             onInstall = { apk ->

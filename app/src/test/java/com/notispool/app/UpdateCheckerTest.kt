@@ -92,4 +92,48 @@ class UpdateCheckerTest {
         assertFalse(UpdateChecker.isAllowedExternalUrl("https://buymeacoffee.com/someoneelse"))
         assertFalse(UpdateChecker.isAllowedExternalUrl("http://buymeacoffee.com/smandavi202"))
     }
+
+    @Test
+    fun enforcesHttpsTrustedHostsAndRejectsSpoofedUrls() {
+        assertTrue(UpdateChecker.isAllowedGithubUrl("https://github.com/sachinmandawi/Notispool/releases/latest"))
+        assertTrue(UpdateChecker.isAllowedGithubUrl("https://objects.githubusercontent.com/some/asset.apk"))
+        assertTrue(UpdateChecker.isAllowedGithubUrl("https://release-assets.githubusercontent.com:443/a.apk"))
+
+        assertFalse(UpdateChecker.isAllowedGithubUrl("http://github.com/sachinmandawi/Notispool/releases/latest"))
+        assertFalse(UpdateChecker.isAllowedGithubUrl("https://github.com@evil.example/Notispool.apk"))
+        assertFalse(UpdateChecker.isAllowedGithubUrl("https://github.com:8443/Notispool.apk"))
+        assertFalse(UpdateChecker.isAllowedGithubUrl("https://evil.example/Notispool.apk"))
+        assertFalse(UpdateChecker.isAllowedGithubUrl("javascript:alert(1)"))
+        assertFalse(UpdateChecker.isAllowedGithubUrl(""))
+    }
+
+    @Test
+    fun validatesDownloadedApkZipMagicAndExpectedLength() {
+        val dir = java.nio.file.Files.createTempDirectory("notispool-apk-test").toFile()
+        try {
+            val missing = java.io.File(dir, "missing.apk")
+            assertFalse(UpdateChecker.isValidApkFile(missing, -1L, null))
+
+            val empty = java.io.File(dir, "empty.apk").apply { writeBytes(byteArrayOf()) }
+            assertFalse(UpdateChecker.isValidApkFile(empty, 0L, null))
+
+            val html = java.io.File(dir, "html.apk").apply { writeText("<html>error</html>") }
+            assertFalse(UpdateChecker.isValidApkFile(html, html.length(), null))
+
+            val validZip = java.io.File(dir, "valid.apk").apply {
+                writeBytes(byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 0x03, 0x04, 0x14, 0x00))
+            }
+            assertTrue(UpdateChecker.isValidApkFile(validZip, validZip.length(), null))
+            assertTrue(UpdateChecker.isValidApkFile(validZip, -1L, null))
+            assertFalse(UpdateChecker.isValidApkFile(validZip, validZip.length() + 10L, "identity"))
+            assertTrue(UpdateChecker.isValidApkFile(validZip, validZip.length() + 10L, "gzip"))
+
+            val emptyZip = java.io.File(dir, "empty_zip.apk").apply {
+                writeBytes(byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 0x05, 0x06))
+            }
+            assertTrue(UpdateChecker.isValidApkFile(emptyZip, 4L, null))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

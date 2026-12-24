@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class NotispoolWidgetProvider : AppWidgetProvider() {
 
@@ -23,15 +24,17 @@ class NotispoolWidgetProvider : AppWidgetProvider() {
         val appCtx = context.applicationContext
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val repo = (appCtx as NotispoolApp).repository
-                val today = repo.getTodayCountSync()
-                val deleted = repo.getDeletedCountSync()
-                val muted = repo.getMutedCountToday()
-                updateIds(appCtx, manager, ids, today, deleted, muted)
+                withTimeoutOrNull(8_500L) {
+                    val repo = (appCtx as NotispoolApp).repository
+                    val today = repo.getTodayCountSync()
+                    val deleted = repo.getDeletedCountSync()
+                    val muted = repo.getMutedCountToday()
+                    updateIds(appCtx, manager, ids, today, deleted, muted)
+                }
             } catch (t: Throwable) {
                 SpoolLogger.e("Widget", "Update failed", t)
             } finally {
-                pending.finish()
+                runCatching { pending.finish() }
             }
         }
     }

@@ -92,8 +92,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.notispool.app.BuildConfig
 import com.notispool.app.security.BiometricGate
 import com.notispool.app.security.LockAvailability
@@ -161,6 +164,7 @@ class MainActivity : FragmentActivity() {
     private var skipNextRelock = false
     private var activeToast by mutableStateOf<SpoolToastData?>(null)
     private var toastSeq = 0L
+    private var pendingInstallApkPath by mutableStateOf<String?>(null)
 
     private fun showSpoolToast(message: String, tone: SpoolToastTone = SpoolToastTone.SUCCESS) {
         toastSeq += 1L
@@ -186,11 +190,8 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
 
-        if (savedInstanceState == null) {
-            handleLaunchIntent(intent)
-        }
         if (viewModel.settings.value.updateNotificationsEnabled) {
-            UpdateNotifier.schedule(this)
+            UpdateNotifier.schedule(this, replaceExisting = false)
         } else {
             UpdateNotifier.cancel(this)
         }
@@ -207,6 +208,9 @@ class MainActivity : FragmentActivity() {
             if (savedInstanceState == null) {
                 viewModel.setLocked(true)
             }
+        }
+        if (savedInstanceState == null) {
+            handleLaunchIntent(intent)
         }
 
         setContent {
@@ -229,6 +233,14 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(locked, lockAvailability) {
                     if (locked && lockAvailability == LockAvailability.READY && !authPromptInFlight) {
                         promptUnlock()
+                    }
+                }
+
+                LaunchedEffect(locked, pendingInstallApkPath) {
+                    val installPath = pendingInstallApkPath
+                    if (!locked && !installPath.isNullOrBlank()) {
+                        pendingInstallApkPath = null
+                        installApkFromPath(installPath)
                     }
                 }
 
@@ -269,7 +281,11 @@ class MainActivity : FragmentActivity() {
 
                 var autoUpdateState by remember { mutableStateOf<UpdateDialogState>(UpdateDialogState.Hidden) }
                 var autoUpdateJob by remember { mutableStateOf<Job?>(null) }
-                LaunchedEffect(Unit) {
+                var autoUpdateGen by remember { mutableStateOf(0L) }
+                var startupUpdateChecked by remember { mutableStateOf(false) }
+                LaunchedEffect(locked) {
+                    if (locked || startupUpdateChecked) return@LaunchedEffect
+                    startupUpdateChecked = true
                     val now = System.currentTimeMillis()
                     val last = viewModel.getLastUpdateCheckMs()
                     if (!UpdateNotifier.shouldCheckForUpdate(now, last, settings.updateNotificationsEnabled)) {
@@ -293,7 +309,10 @@ class MainActivity : FragmentActivity() {
 
                 // What's new after install (first open on a new version)
                 var whatsNewBullets by remember { mutableStateOf<List<String>?>(null) }
-                LaunchedEffect(Unit) {
+                var whatsNewChecked by remember { mutableStateOf(false) }
+                LaunchedEffect(locked) {
+                    if (locked || whatsNewChecked) return@LaunchedEffect
+                    whatsNewChecked = true
                     val p = applicationContext.getSharedPreferences("notispool_prefs", Context.MODE_PRIVATE)
                     val current = BuildConfig.VERSION_NAME
                     val seen = p.getString("last_seen_whats_new_version", null)
@@ -308,13 +327,12 @@ class MainActivity : FragmentActivity() {
 
                 fun startAutoUpdateDownload(card: UpdateCardInfo) {
                     if (!card.downloadUrl.endsWith(".apk", ignoreCase = true)) {
-                        try {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.htmlUrl.ifBlank { card.downloadUrl })))
-                        } catch (_: Exception) {
-                        }
+                        openBrowserUrl(card.htmlUrl.ifBlank { card.downloadUrl })
                         autoUpdateState = UpdateDialogState.Hidden
                         return
                     }
+                    val gen = autoUpdateGen + 1L
+                    autoUpdateGen = gen
                     autoUpdateJob?.cancel()
                     autoUpdateState = UpdateDialogState.Downloading(card)
                     autoUpdateJob = lifecycleScope.launch {
@@ -322,8 +340,11 @@ class MainActivity : FragmentActivity() {
                             context = this@MainActivity,
                             downloadUrl = card.downloadUrl
                         ) { done, total ->
-                            autoUpdateState = UpdateDialogState.Downloading(card, done, total)
+                            if (autoUpdateGen == gen && autoUpdateState is UpdateDialogState.Downloading) {
+                                autoUpdateState = UpdateDialogState.Downloading(card, done, total)
+                            }
                         }
+                        if (autoUpdateGen != gen) return@launch
                         res.onSuccess { file ->
                             autoUpdateState = UpdateDialogState.Ready(card, file)
                         }.onFailure { err ->
@@ -354,7 +375,9 @@ class MainActivity : FragmentActivity() {
                         appName = "Notispool",
                         colors = updateColors,
                         onCancel = {
+                            autoUpdateGen += 1L
                             autoUpdateJob?.cancel()
+                            autoUpdateJob = null
                             autoUpdateState = UpdateDialogState.Hidden
                         },
                         onInstall = { apk ->
@@ -372,10 +395,7 @@ class MainActivity : FragmentActivity() {
                         },
                         onOpenBrowser = { url ->
                             autoUpdateState = UpdateDialogState.Hidden
-                            try {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            } catch (_: Exception) {
-                            }
+                            openBrowserUrl(url)
                         },
                         onDismiss = { autoUpdateState = UpdateDialogState.Hidden }
                     )
@@ -620,6 +640,7 @@ class MainActivity : FragmentActivity() {
                                     title = "Notispool",
                                     capturePaused = settings.capturePaused,
                                     seasonalEvent = seasonalEvent,
+                                    animateSeasonal = !settingsOpen && !logsOpen && openThread == null,
                                     onSearchClick = viewModel::toggleSearch,
                                     onMenuClick = viewModel::openSettings
                                 )
@@ -899,6 +920,8 @@ class MainActivity : FragmentActivity() {
                                     )
                                 },
                                 onToggleBiometric = { enabled ->
+                                    val staleInFlight = System.currentTimeMillis() - lastAuthStartMs > 3_000L
+                                    if (authPromptInFlight && !staleInFlight) return@SettingsScreen
                                     if (enabled) {
                                         val avail = BiometricGate.checkAvailability(this@MainActivity)
                                         lockAvailability = avail
@@ -1144,13 +1167,11 @@ class MainActivity : FragmentActivity() {
         val installPath = intent.getStringExtra(EXTRA_INSTALL_UPDATE_PATH)
         if (!installPath.isNullOrBlank()) {
             intent.removeExtra(EXTRA_INSTALL_UPDATE_PATH)
-            val apkFile = resolveSafeCachedApk(installPath)
-            if (apkFile != null) {
-                UpdateChecker.installDownloadedApk(this, apkFile).onFailure { err ->
-                    showSpoolToast(err.localizedMessage ?: "Installer unavailable", SpoolToastTone.ERROR)
-                }
+            UpdateNotifier.dismissNotification(this)
+            if (viewModel.locked.value) {
+                pendingInstallApkPath = installPath
             } else {
-                showSpoolToast("Update file not found — check for updates", SpoolToastTone.WARN)
+                installApkFromPath(installPath)
             }
             return
         }
@@ -1166,12 +1187,23 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun installApkFromPath(installPath: String) {
+        val apkFile = resolveSafeCachedApk(installPath)
+        if (apkFile != null) {
+            UpdateChecker.installDownloadedApk(this, apkFile).onFailure { err ->
+                showSpoolToast(err.localizedMessage ?: "Installer unavailable", SpoolToastTone.ERROR)
+            }
+        } else {
+            showSpoolToast("Update file not found — check for updates", SpoolToastTone.WARN)
+        }
+    }
+
     private fun resolveSafeCachedApk(path: String): File? {
         return runCatching {
             val cacheRoot = cacheDir.canonicalFile
             val target = File(path).canonicalFile
             val insideCache = target.path.startsWith(cacheRoot.path + File.separator)
-            if (insideCache && target.isFile && target.extension.equals("apk", ignoreCase = true)) {
+            if (insideCache && target.isFile && target.length() > 0L && target.extension.equals("apk", ignoreCase = true)) {
                 target
             } else {
                 null
@@ -1266,6 +1298,10 @@ class MainActivity : FragmentActivity() {
             .orEmpty()
         if (raw.isBlank()) {
             showSpoolToast("Clipboard is empty", SpoolToastTone.WARN)
+            return
+        }
+        if (raw.length > MAX_IMPORT_BYTES) {
+            showSpoolToast("Clipboard data too large (max 10 MB)", SpoolToastTone.ERROR)
             return
         }
         viewModel.importVaultBackup(raw) { imported, skipped, error ->
@@ -1469,12 +1505,15 @@ private fun SpoolTraceFingerprintBadge(
     modifier: Modifier = Modifier
 ) {
     val timeSec = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        var startNanos = -1L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                if (startNanos < 0L) startNanos = frameNanos
-                timeSec.floatValue = (frameNanos - startNanos) / 1_000_000_000f
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var startNanos = -1L
+            while (true) {
+                withFrameNanos { frameNanos ->
+                    if (startNanos < 0L) startNanos = frameNanos
+                    timeSec.floatValue = (frameNanos - startNanos) / 1_000_000_000f
+                }
             }
         }
     }

@@ -5,11 +5,12 @@ import android.content.Context
 import android.content.Intent
 import com.notispool.app.BuildConfig
 import com.notispool.app.data.prefs.VaultPrefs
-import kotlinx.coroutines.CancellationException
+import com.notispool.app.worker.UpdateDownloadWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Handles periodic update checks and notification action buttons for [UpdateNotifier].
@@ -36,28 +37,36 @@ class UpdateNotificationReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         receiverScope.launch {
             try {
-                val outcome = UpdateChecker.checkForUpdates(BuildConfig.VERSION_NAME)
-                prefs.setLastUpdateCheckMs(System.currentTimeMillis())
-                if (outcome is UpdateOutcome.Available) {
-                    val lastNotified = prefs.getLastNotifiedUpdateVersion()
-                    if (UpdateNotifier.shouldNotifyForVersion(
-                            latestTag = outcome.latestVersion,
-                            currentVersion = BuildConfig.VERSION_NAME,
-                            lastNotifiedTag = lastNotified,
-                            enabled = prefs.settings.value.updateNotificationsEnabled
-                        )
-                    ) {
-                        prefs.setLastNotifiedUpdateVersion(outcome.latestVersion)
-                        UpdateNotifier.showUpdateAvailable(
-                            context = appCtx,
-                            latestTag = outcome.latestVersion,
-                            downloadUrl = outcome.downloadUrl,
-                            releaseUrl = outcome.releaseUrl
-                        )
+                withTimeoutOrNull(CHECK_TIMEOUT_MS) {
+                    val outcome = UpdateChecker.checkForUpdates(
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        connectTimeoutMs = 4_000,
+                        readTimeoutMs = 4_000
+                    )
+                    prefs.setLastUpdateCheckMs(System.currentTimeMillis())
+                    if (outcome is UpdateOutcome.Available) {
+                        val lastNotified = prefs.getLastNotifiedUpdateVersion()
+                        if (UpdateNotifier.shouldNotifyForVersion(
+                                latestTag = outcome.latestVersion,
+                                currentVersion = BuildConfig.VERSION_NAME,
+                                lastNotifiedTag = lastNotified,
+                                enabled = prefs.settings.value.updateNotificationsEnabled
+                            )
+                        ) {
+                            val posted = UpdateNotifier.showUpdateAvailable(
+                                context = appCtx,
+                                latestTag = outcome.latestVersion,
+                                downloadUrl = outcome.downloadUrl,
+                                releaseUrl = outcome.releaseUrl
+                            )
+                            if (posted) {
+                                prefs.setLastNotifiedUpdateVersion(outcome.latestVersion)
+                            }
+                        }
                     }
                 }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult.finish() }
             }
         }
     }
@@ -73,59 +82,19 @@ class UpdateNotificationReceiver : BroadcastReceiver() {
             return
         }
 
-        UpdateNotifier.activeDownloadJob?.cancel()
-        UpdateNotifier.downloadCancelled = false
+        val generation = UpdateNotifier.downloadGeneration.incrementAndGet()
         UpdateNotifier.showDownloading(appCtx, latestTag, percent = 0, indeterminate = true)
-
-        val pendingResult = goAsync()
-        var lastPct = -1
-        var lastNotifyMs = 0L
-
-        val job = receiverScope.launch {
-            try {
-                val result = UpdateChecker.downloadApkWithProgress(
-                    context = appCtx,
-                    downloadUrl = downloadUrl
-                ) { done, total ->
-                    if (UpdateNotifier.downloadCancelled) return@downloadApkWithProgress
-                    val now = System.currentTimeMillis()
-                    if (total > 0L) {
-                        val pct = ((done * 100L) / total).toInt().coerceIn(0, 100)
-                        if (pct != lastPct && (pct - lastPct >= 3 || now - lastNotifyMs >= 400L || pct == 100)) {
-                            lastPct = pct
-                            lastNotifyMs = now
-                            UpdateNotifier.showDownloading(appCtx, latestTag, percent = pct, indeterminate = false)
-                        }
-                    } else if (now - lastNotifyMs >= 600L) {
-                        lastNotifyMs = now
-                        UpdateNotifier.showDownloading(appCtx, latestTag, percent = 0, indeterminate = true)
-                    }
-                }
-                if (UpdateNotifier.downloadCancelled) {
-                    UpdateNotifier.dismissNotification(appCtx)
-                    return@launch
-                }
-                result.onSuccess { apkFile ->
-                    UpdateNotifier.showDownloadReady(appCtx, latestTag, apkFile)
-                }.onFailure { err ->
-                    if (err !is CancellationException && !UpdateNotifier.downloadCancelled) {
-                        UpdateNotifier.showDownloadError(appCtx)
-                    }
-                }
-            } catch (_: CancellationException) {
-                UpdateNotifier.dismissNotification(appCtx)
-            } finally {
-                UpdateNotifier.activeDownloadJob = null
-                pendingResult.finish()
-            }
-        }
-        UpdateNotifier.activeDownloadJob = job
+        UpdateDownloadWorker.enqueue(
+            context = appCtx,
+            latestTag = latestTag,
+            downloadUrl = downloadUrl,
+            generation = generation
+        )
     }
 
     private fun handleCancelDownload(appCtx: Context) {
-        UpdateNotifier.downloadCancelled = true
-        UpdateNotifier.activeDownloadJob?.cancel()
-        UpdateNotifier.activeDownloadJob = null
+        UpdateNotifier.downloadGeneration.incrementAndGet()
+        UpdateDownloadWorker.cancel(appCtx)
         UpdateNotifier.dismissNotification(appCtx)
     }
 
@@ -139,6 +108,7 @@ class UpdateNotificationReceiver : BroadcastReceiver() {
         const val EXTRA_DOWNLOAD_URL = "extra_download_url"
         const val EXTRA_RELEASE_URL = "extra_release_url"
 
+        private const val CHECK_TIMEOUT_MS = 8_500L
         private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

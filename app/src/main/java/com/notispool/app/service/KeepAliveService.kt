@@ -41,6 +41,15 @@ class KeepAliveService : Service() {
             !NotiListenerService.isEnabled(this)
         ) {
             isRunning = false
+            // Satisfy Android 12+ startForegroundService contract before stopping.
+            runCatching {
+                val stub = buildNotification(this, todayCount = 0, deletedCount = 0, unreadCount = 0)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startForeground(NOTIFICATION_ID, stub, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                } else {
+                    startForeground(NOTIFICATION_ID, stub)
+                }
+            }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY

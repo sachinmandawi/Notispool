@@ -45,15 +45,19 @@ object UpdateChecker {
     const val UPI_ID = "darkcaptain@ybl"
     const val BINANCE_UID = "1138545342"
 
-    suspend fun checkForUpdates(currentVersion: String = BuildConfig.VERSION_NAME): UpdateOutcome =
+    suspend fun checkForUpdates(
+        currentVersion: String = BuildConfig.VERSION_NAME,
+        connectTimeoutMs: Int = 8_000,
+        readTimeoutMs: Int = 8_000
+    ): UpdateOutcome =
         withContext(Dispatchers.IO) {
             try {
                 val connection = (URL(GITHUB_API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("User-Agent", "Notispool-Android/${BuildConfig.VERSION_NAME}")
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
+                    connectTimeout = connectTimeoutMs
+                    readTimeout = readTimeoutMs
                 }
                 try {
                     when (val code = connection.responseCode) {
@@ -106,10 +110,14 @@ object UpdateChecker {
         downloadUrl: String,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
-        val outputFile = File(context.cacheDir, "Notispool_latest_update.apk")
+        val outputFile = File(context.cacheDir, UPDATE_APK_FILE_NAME)
+        val partFile = File(context.cacheDir, "$UPDATE_APK_FILE_NAME.part")
         var realConn: HttpURLConnection? = null
         try {
             var currentUrl = downloadUrl
+            if (!isAllowedGithubUrl(currentUrl)) {
+                return@withContext Result.failure(Exception("Untrusted update download URL"))
+            }
             var redirectCount = 0
             while (redirectCount < 5) {
                 val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -118,7 +126,12 @@ object UpdateChecker {
                     setRequestProperty("User-Agent", "Notispool-Android/${BuildConfig.VERSION_NAME}")
                     instanceFollowRedirects = false
                 }
-                val code = conn.responseCode
+                val code = try {
+                    conn.responseCode
+                } catch (e: Exception) {
+                    conn.disconnect()
+                    throw e
+                }
                 if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP ||
                     code == HttpURLConnection.HTTP_SEE_OTHER || code == 307 || code == 308
                 ) {
@@ -127,7 +140,11 @@ object UpdateChecker {
                     if (nextUrl.isNullOrBlank()) {
                         return@withContext Result.failure(Exception("Invalid redirect URL"))
                     }
-                    currentUrl = URL(URL(currentUrl), nextUrl).toString()
+                    val resolved = URL(URL(currentUrl), nextUrl).toString()
+                    if (!isAllowedGithubUrl(resolved)) {
+                        return@withContext Result.failure(Exception("Blocked redirect to untrusted host"))
+                    }
+                    currentUrl = resolved
                     redirectCount++
                 } else {
                     realConn = conn
@@ -139,10 +156,11 @@ object UpdateChecker {
                 return@withContext Result.failure(Exception("Download failed (HTTP ${finalConn.responseCode})"))
             }
             val totalBytes = finalConn.contentLengthLong
-            if (outputFile.exists()) outputFile.delete()
+            val contentEncoding = finalConn.contentEncoding
+            if (partFile.exists()) partFile.delete()
             var lastReportAt = 0L
             finalConn.inputStream.use { input ->
-                java.io.FileOutputStream(outputFile).use { output ->
+                java.io.FileOutputStream(partFile).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var bytesRead: Int
                     var totalRead = 0L
@@ -161,16 +179,26 @@ object UpdateChecker {
                     }
                 }
             }
+            if (!isActive) throw CancellationException("Download cancelled")
+            if (!isValidApkFile(partFile, totalBytes, contentEncoding)) {
+                partFile.delete()
+                return@withContext Result.failure(Exception("Downloaded APK is incomplete or invalid"))
+            }
+            if (outputFile.exists()) outputFile.delete()
+            if (!partFile.renameTo(outputFile)) {
+                partFile.copyTo(outputFile, overwrite = true)
+                partFile.delete()
+            }
             val finalTotal = if (totalBytes > 0L) totalBytes else outputFile.length()
             withContext(Dispatchers.Main) {
                 onProgress(outputFile.length(), finalTotal)
             }
             Result.success(outputFile)
         } catch (ce: CancellationException) {
-            outputFile.delete()
+            partFile.delete()
             throw ce
         } catch (e: Exception) {
-            outputFile.delete()
+            partFile.delete()
             Result.failure(e)
         } finally {
             realConn?.disconnect()
@@ -179,6 +207,9 @@ object UpdateChecker {
 
     fun installDownloadedApk(context: android.content.Context, apkFile: File): Result<Unit> {
         return try {
+            if (!apkFile.isFile || apkFile.length() <= 0L) {
+                return Result.failure(IllegalStateException("Update APK is missing or empty"))
+            }
             val uri = androidx.core.content.FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
@@ -203,10 +234,15 @@ object UpdateChecker {
         onComplete: () -> Unit,
         onError: (String) -> Unit
     ) = withContext(Dispatchers.IO) {
-        val outputFile = java.io.File(context.cacheDir, "Notispool_latest_update.apk")
+        val outputFile = java.io.File(context.cacheDir, UPDATE_APK_FILE_NAME)
+        val partFile = java.io.File(context.cacheDir, "$UPDATE_APK_FILE_NAME.part")
         var realConn: HttpURLConnection? = null
         try {
             var currentUrl = downloadUrl
+            if (!isAllowedGithubUrl(currentUrl)) {
+                withContext(Dispatchers.Main) { onError("Untrusted update download URL") }
+                return@withContext
+            }
             var redirectCount = 0
             while (redirectCount < 5) {
                 val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -215,13 +251,23 @@ object UpdateChecker {
                     setRequestProperty("User-Agent", "Notispool-Android/${BuildConfig.VERSION_NAME}")
                     instanceFollowRedirects = false
                 }
-                val code = conn.responseCode
+                val code = try {
+                    conn.responseCode
+                } catch (e: Exception) {
+                    conn.disconnect()
+                    throw e
+                }
                 if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP ||
                     code == HttpURLConnection.HTTP_SEE_OTHER || code == 307 || code == 308) {
                     val nextUrl = conn.getHeaderField("Location")
                     conn.disconnect()
                     if (nextUrl.isNullOrBlank()) { withContext(Dispatchers.Main) { onError("Invalid redirect URL") }; return@withContext }
-                    currentUrl = URL(URL(currentUrl), nextUrl).toString()
+                    val resolved = URL(URL(currentUrl), nextUrl).toString()
+                    if (!isAllowedGithubUrl(resolved)) {
+                        withContext(Dispatchers.Main) { onError("Blocked redirect to untrusted host") }
+                        return@withContext
+                    }
+                    currentUrl = resolved
                     redirectCount++
                 } else {
                     realConn = conn
@@ -234,13 +280,15 @@ object UpdateChecker {
                 return@withContext
             }
             val totalBytes = finalConn.contentLengthLong
-            if (outputFile.exists()) outputFile.delete()
+            val contentEncoding = finalConn.contentEncoding
+            if (partFile.exists()) partFile.delete()
             finalConn.inputStream.use { input ->
-                java.io.FileOutputStream(outputFile).use { output ->
+                java.io.FileOutputStream(partFile).use { output ->
                     val buffer = ByteArray(8192)
                     var bytesRead: Int
                     var totalRead = 0L
                     while (input.read(buffer).also { bytesRead = it } != -1) {
+                        if (!isActive) throw CancellationException("Download cancelled")
                         output.write(buffer, 0, bytesRead)
                         totalRead += bytesRead
                         if (totalBytes > 0L) {
@@ -249,20 +297,53 @@ object UpdateChecker {
                     }
                 }
             }
-            withContext(Dispatchers.Main) { onProgress(1f) }
-            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outputFile)
-            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!isValidApkFile(partFile, totalBytes, contentEncoding)) {
+                partFile.delete()
+                withContext(Dispatchers.Main) { onError("Downloaded APK is incomplete or invalid") }
+                return@withContext
             }
-            context.startActivity(intent)
+            if (outputFile.exists()) outputFile.delete()
+            if (!partFile.renameTo(outputFile)) {
+                partFile.copyTo(outputFile, overwrite = true)
+                partFile.delete()
+            }
+            withContext(Dispatchers.Main) { onProgress(1f) }
+            val installRes = installDownloadedApk(context, outputFile)
+            if (installRes.isFailure) {
+                val msg = installRes.exceptionOrNull()?.localizedMessage ?: "Installer unavailable"
+                withContext(Dispatchers.Main) { onError(msg) }
+                return@withContext
+            }
             withContext(Dispatchers.Main) { onComplete() }
+        } catch (ce: CancellationException) {
+            partFile.delete()
+            throw ce
         } catch (e: Exception) {
+            partFile.delete()
             withContext(Dispatchers.Main) { onError(e.localizedMessage ?: "Download failed") }
         } finally {
             realConn?.disconnect()
         }
+    }
+
+    internal const val UPDATE_APK_FILE_NAME = "Notispool_latest_update.apk"
+
+    internal fun isValidApkFile(file: File, expectedLength: Long, contentEncoding: String?): Boolean {
+        if (!file.isFile) return false
+        val len = file.length()
+        if (len < 4L) return false
+        val isIdentityEncoding = contentEncoding.isNullOrBlank() ||
+            contentEncoding.equals("identity", ignoreCase = true)
+        if (isIdentityEncoding && expectedLength > 0L && len != expectedLength) return false
+        return runCatching {
+            file.inputStream().use { input ->
+                val magic = ByteArray(4)
+                val read = input.read(magic)
+                read == 4 && magic[0] == 'P'.code.toByte() && magic[1] == 'K'.code.toByte() &&
+                    ((magic[2] == 0x03.toByte() && magic[3] == 0x04.toByte()) ||
+                        (magic[2] == 0x05.toByte() && magic[3] == 0x06.toByte()))
+            }
+        }.getOrDefault(false)
     }
 
     fun formatReleaseNotes(raw: String): String {
