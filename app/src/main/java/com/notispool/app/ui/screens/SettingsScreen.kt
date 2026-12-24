@@ -563,9 +563,7 @@ fun SettingsScreen(
 
                                     // About (Check for Updates + Update Notifications + Share + GitHub + Report Bug)
                                     item(key = "about") {
-                                        Column {
-                                            SpoolSectionTitle("About")
-                                            SpoolGroupCard {
+                                        SpoolGroupCard {
                                                 SpoolSettingsActionRow(
                                                     icon = Icons.Rounded.SystemUpdate,
                                                     iconBg = spoolIconTintBg(c.accent, c.isDark),
@@ -673,7 +671,6 @@ fun SettingsScreen(
                                                     onClick = onReportBug
                                                 )
                                             }
-                                        }
                                     }
                                 }
                             }
