@@ -20,20 +20,25 @@ Clean Material 3 notification history vault with curated Light, Dark, AMOLED, an
 
 ## Showcase
 
-<table align="center">
-  <tr>
-    <td align="center" width="25%"><img src="showcase/1Notispool.png" width="200" alt="1. Notispool — Local Notification Vault" /></td>
-    <td align="center" width="25%"><img src="showcase/2Notispool.png" width="200" alt="2. Read Secretly — No Blue Ticks" /></td>
-    <td align="center" width="25%"><img src="showcase/3Notispool.png" width="200" alt="3. Full Searchable History — Feed" /></td>
-    <td align="center" width="25%"><img src="showcase/4Notispool.png" width="200" alt="4. Smart Contact Controls — Pin, Mute, Exclude" /></td>
-  </tr>
-  <tr>
-    <td align="center" width="25%"><img src="showcase/5Notispool.png" width="200" alt="5. Control Every Single App — Opt-In Saving" /></td>
-    <td align="center" width="25%"><img src="showcase/6Notispool.png" width="200" alt="6. Daily Summary Brief" /></td>
-    <td align="center" width="25%"><img src="showcase/7Notispool.png" width="200" alt="7. 7-Day Activity Insights" /></td>
-    <td align="center" width="25%"><img src="showcase/8Notispool.png" width="200" alt="8. Customize & Protect — Biometric Lock & Themes" /></td>
-  </tr>
-</table>
+<div align="center">
+  <table style="table-layout:fixed;width:100%;">
+    <tr>
+      <td align="center" width="33%"><img src="showcase/01_Notispool_Chats.png" width="210" alt="Smart Chats" /><br /><sub><b>Smart Chats</b></sub></td>
+      <td align="center" width="33%"><img src="showcase/02_Notispool_Deleted_Recovery.png" width="210" alt="Deleted Messages" /><br /><sub><b>Deleted Messages</b></sub></td>
+      <td align="center" width="33%"><img src="showcase/03_Notispool_Contact_Controls.png" width="210" alt="Contact Controls" /><br /><sub><b>Contact Controls</b></sub></td>
+    </tr>
+    <tr>
+      <td align="center" width="33%"><img src="showcase/04_Notispool_Full_Feed.png" width="210" alt="Notification Feed" /><br /><sub><b>Notification Feed</b></sub></td>
+      <td align="center" width="33%"><img src="showcase/05_Notispool_Per_App_Control.png" width="210" alt="Per-App Saving" /><br /><sub><b>Per-App Saving</b></sub></td>
+      <td align="center" width="33%"><img src="showcase/06_Notispool_Daily_Summary.png" width="210" alt="Daily Summary" /><br /><sub><b>Daily Summary</b></sub></td>
+    </tr>
+    <tr>
+      <td align="center" width="33%"><img src="showcase/07_Notispool_Activity_Stats.png" width="210" alt="7-Day Insights" /><br /><sub><b>7-Day Insights</b></sub></td>
+      <td align="center" width="33%"><img src="showcase/08_Notispool_Settings.png" width="210" alt="Clean Settings" /><br /><sub><b>Clean Settings</b></sub></td>
+      <td align="center" width="33%"><img src="showcase/09_Notispool_Color_Themes.png" width="210" alt="47 Color Themes" /><br /><sub><b>47 Color Themes</b></sub></td>
+    </tr>
+  </table>
+</div>
 
 ## Highlights
 - **Chats** — Grouped conversations with `DELETED` indicators, offline read tracking without blue ticks, full `MessagingStyle` batch capture, and per-contact Pin / Mute / Exclude
