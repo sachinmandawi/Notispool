@@ -14,7 +14,7 @@
 
 Clean Material 3 notification history vault with curated Light, Dark, AMOLED, and dynamic Material themes. Every notification is stored locally on your device with zero analytics or trackers.
 
-[**Download APK (`Notispool-v2.13.0.apk`, ~2.30 MB)**](https://github.com/sachinmandawi/Notispool/releases/latest)
+[**Download APK (`Notispool-v2.13.1.apk`, ~2.32 MB)**](https://github.com/sachinmandawi/Notispool/releases/latest)
 
 </div>
 
@@ -47,14 +47,19 @@ Clean Material 3 notification history vault with curated Light, Dark, AMOLED, an
 - **12-Hour Update Alerts & Seasonal Overlays** — Silent direct update notifications (`Update Now` / `Later` → download progress → `Install`, no release notes clutter) with an **Update Notifications** toggle, current version pill on **Check for Updates**, auto-seasonal header overlays (Christmas Dec 20–27, New Year Dec 28–Jan 5, Republic Day Jan 24–27), and Android 13+ `<monochrome>` themed icon
 - **Privacy** — Zero trackers, no `QUERY_ALL_PACKAGES`; `INTERNET` permission is used solely for GitHub release update checks (manual & optional 12-hour background toggle)
 
-## What's New in v2.13.0
+## What's New in v2.13.1
+- Moved background APK downloads to `UpdateDownloadWorker` with generation-guarded cancellation (eliminates `goAsync()` timeout & race risks)
+- Added strict HTTPS/host redirect validation, atomic `.part` writes, and ZIP/size APK integrity verification
+- Fixed update notification permission suppression, deferred install intent until App Lock unlocks, added `BiometricPrompt` double-tap guard, scrubbed PII from listener logs, added `KeepAliveService` early-exit FGS guard, paused `SeasonalOverlay`/`LockOverlay` frames offscreen, and cleared stale `WATCHED` filter when switching to Chats
+
+### Recent Release (`v2.13.0`)
 - Synced CleanBar ultra-compact dialog/popup style (`240dp`/`248dp`/`268dp`, `18dp` radius, `32dp` buttons) and `withFrameNanos` update spinner fix (`0x` scale safe)
 - Reorganized Settings with **Permissions `x/3`**, **Capture & Privacy**, **Keywords & Schedule** (removed right time pill), **Backup**, **Diagnostic Logs**, **More apps** (`CleanBar` & `NetCordon`), shared **Donate** screen, and version pill on **Check for Updates** (removed `About` section header)
 - Upgraded **App Lock** to a Frosted Bottom Sheet with Trace-Draw fingerprint animation
 - Added optional 12-hour direct update notifications (no release notes clutter), `HorizontalPager` tab swipe, improved Back flow, auto-seasonal overlays, and Android 13+ `<monochrome>` icon layer
 
 ## Stack
-Kotlin 2.0 • Jetpack Compose • Material 3 • Room (KSP) • WorkManager • BiometricPrompt • JUnit (`33` unit tests in CI)
+Kotlin 2.0 • Jetpack Compose • Material 3 • Room (KSP) • WorkManager • BiometricPrompt • JUnit (`36` unit tests in CI)
 
 ## More Apps by Sachin Mandawi
 - **[CleanBar](https://github.com/sachinmandawi/CleanBar)** — 1-tap status bar hider via Shizuku.
